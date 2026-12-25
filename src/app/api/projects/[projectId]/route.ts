@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth-server";
+import { jsonError, withRouteErrorHandling } from "@/lib/api";
 
 const updateProject = z.object({
   name: z.string().trim().min(1).max(120).optional(),
@@ -10,24 +11,28 @@ const updateProject = z.object({
   status: z.enum(["ACTIVE", "ARCHIVED"]).optional()
 });
 
-export async function PATCH(req: Request, { params }: { params: Promise<{ projectId: string }> }) {
-  const session = await requireSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const { projectId } = await params;
-  const parsed = updateProject.safeParse(await req.json());
-  if (!parsed.success) return NextResponse.json({ error: "Invalid project", details: parsed.error.flatten() }, { status: 400 });
-  const existing = await prisma.project.findFirst({ where: { id: projectId, userId: session.user.id } });
-  if (!existing) return NextResponse.json({ error: "Project not found" }, { status: 404 });
-  const project = await prisma.project.update({ where: { id: projectId }, data: parsed.data });
-  return NextResponse.json({ data: project });
-}
+export const PATCH = withRouteErrorHandling(
+  async (req: Request, { params }: { params: Promise<{ projectId: string }> }) => {
+    const session = await requireSession();
+    if (!session) return jsonError("Unauthorized", 401);
+    const { projectId } = await params;
+    const parsed = updateProject.safeParse(await req.json());
+    if (!parsed.success) return jsonError("Invalid project", 400, parsed.error.flatten());
+    const existing = await prisma.project.findFirst({ where: { id: projectId, userId: session.user.id } });
+    if (!existing) return jsonError("Project not found", 404);
+    const project = await prisma.project.update({ where: { id: projectId }, data: parsed.data });
+    return NextResponse.json({ data: project });
+  }
+);
 
-export async function DELETE(_req: Request, { params }: { params: Promise<{ projectId: string }> }) {
-  const session = await requireSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const { projectId } = await params;
-  const existing = await prisma.project.findFirst({ where: { id: projectId, userId: session.user.id } });
-  if (!existing) return NextResponse.json({ error: "Project not found" }, { status: 404 });
-  await prisma.project.delete({ where: { id: projectId } });
-  return NextResponse.json({ data: { id: projectId } });
-}
+export const DELETE = withRouteErrorHandling(
+  async (_req: Request, { params }: { params: Promise<{ projectId: string }> }) => {
+    const session = await requireSession();
+    if (!session) return jsonError("Unauthorized", 401);
+    const { projectId } = await params;
+    const existing = await prisma.project.findFirst({ where: { id: projectId, userId: session.user.id } });
+    if (!existing) return jsonError("Project not found", 404);
+    await prisma.project.delete({ where: { id: projectId } });
+    return NextResponse.json({ data: { id: projectId } });
+  }
+);

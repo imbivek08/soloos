@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth-server";
+import { jsonError, withRouteErrorHandling } from "@/lib/api";
 
 const updateContent = z.object({
   title: z.string().trim().min(1).max(180).optional(),
@@ -14,28 +15,34 @@ const updateContent = z.object({
   workSessionId: z.string().nullable().optional()
 });
 
-export async function PATCH(req: Request, { params }: { params: Promise<{ contentId: string }> }) {
-  const session = await requireSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const { contentId } = await params;
-  const parsed = updateContent.safeParse(await req.json());
-  if (!parsed.success) return NextResponse.json({ error: "Invalid content", details: parsed.error.flatten() }, { status: 400 });
-  const existing = await prisma.contentIdea.findFirst({ where: { id: contentId, userId: session.user.id } });
-  if (!existing) return NextResponse.json({ error: "Content not found" }, { status: 404 });
-  if (parsed.data.workSessionId) {
-    const workSession = await prisma.workSession.findFirst({ where: { id: parsed.data.workSessionId, userId: session.user.id } });
-    if (!workSession) return NextResponse.json({ error: "Work session not found" }, { status: 404 });
+export const PATCH = withRouteErrorHandling(
+  async (req: Request, { params }: { params: Promise<{ contentId: string }> }) => {
+    const session = await requireSession();
+    if (!session) return jsonError("Unauthorized", 401);
+    const { contentId } = await params;
+    const parsed = updateContent.safeParse(await req.json());
+    if (!parsed.success) return jsonError("Invalid content", 400, parsed.error.flatten());
+    const existing = await prisma.contentIdea.findFirst({ where: { id: contentId, userId: session.user.id } });
+    if (!existing) return jsonError("Content not found", 404);
+    if (parsed.data.workSessionId) {
+      const workSession = await prisma.workSession.findFirst({
+        where: { id: parsed.data.workSessionId, userId: session.user.id }
+      });
+      if (!workSession) return jsonError("Work session not found", 404);
+    }
+    const item = await prisma.contentIdea.update({ where: { id: contentId }, data: parsed.data });
+    return NextResponse.json({ data: item });
   }
-  const item = await prisma.contentIdea.update({ where: { id: contentId }, data: parsed.data });
-  return NextResponse.json({ data: item });
-}
+);
 
-export async function DELETE(_req: Request, { params }: { params: Promise<{ contentId: string }> }) {
-  const session = await requireSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const { contentId } = await params;
-  const existing = await prisma.contentIdea.findFirst({ where: { id: contentId, userId: session.user.id } });
-  if (!existing) return NextResponse.json({ error: "Content not found" }, { status: 404 });
-  await prisma.contentIdea.delete({ where: { id: contentId } });
-  return NextResponse.json({ data: { id: contentId } });
-}
+export const DELETE = withRouteErrorHandling(
+  async (_req: Request, { params }: { params: Promise<{ contentId: string }> }) => {
+    const session = await requireSession();
+    if (!session) return jsonError("Unauthorized", 401);
+    const { contentId } = await params;
+    const existing = await prisma.contentIdea.findFirst({ where: { id: contentId, userId: session.user.id } });
+    if (!existing) return jsonError("Content not found", 404);
+    await prisma.contentIdea.delete({ where: { id: contentId } });
+    return NextResponse.json({ data: { id: contentId } });
+  }
+);
