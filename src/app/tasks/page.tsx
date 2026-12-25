@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type Project = { id: string; name: string };
 type Task = { id: string; title: string; status: "TODO" | "IN_PROGRESS" | "DONE"; priority: number; project: Project };
@@ -12,16 +12,16 @@ export default function TasksPage() {
   const [title, setTitle] = useState("");
   const [projectId, setProjectId] = useState("");
 
-  async function load() {
+  const load = useCallback(async () => {
     const [taskRes, projectRes] = await Promise.all([fetch("/api/tasks"), fetch("/api/projects")]);
     if (taskRes.status === 401) location.assign("/sign-in");
     setTasks((await taskRes.json()).data ?? []);
     const projectData = (await projectRes.json()).data ?? [];
     setProjects(projectData);
-    if (!projectId && projectData[0]) setProjectId(projectData[0].id);
-  }
+    setProjectId(current => current || projectData[0]?.id || "");
+  }, []);
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { void load(); }, [load]);
 
   async function create(event: React.FormEvent) {
     event.preventDefault();

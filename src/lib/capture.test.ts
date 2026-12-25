@@ -12,4 +12,31 @@ describe("captureSchema", () => {
     expect(captureSchema.safeParse({ text: " ", kind: "TASK" }).success).toBe(false);
     expect(captureSchema.safeParse({ text: "A task", kind: "UNKNOWN" }).success).toBe(false);
   });
+
+  it("rejects whitespace-only text", () => {
+    expect(captureSchema.safeParse({ text: "  ", kind: "WORK_NOTE" }).success).toBe(false);
+  });
+
+  it("accepts text up to 5000 characters", () => {
+    const longText = "A".repeat(5000);
+    expect(captureSchema.safeParse({ text: longText, kind: "TASK" }).success).toBe(true);
+  });
+
+  it("rejects text longer than 5000 characters", () => {
+    const longText = "A".repeat(5001);
+    expect(captureSchema.safeParse({ text: longText, kind: "TASK" }).success).toBe(false);
+  });
+
+  it("accepts each kind with different text content", () => {
+    const testCases = [
+      { text: "Work note about progress", kind: "WORK_NOTE" },
+      { text: "Content idea for video", kind: "CONTENT_IDEA" },
+      { text: "Finish user authentication", kind: "TASK" },
+      { text: "Just learned about hooks", kind: "LEARNING" },
+    ];
+
+    for (const { text, kind } of testCases) {
+      expect(captureSchema.safeParse({ text, kind }).success).toBe(true);
+    }
+  });
 });
