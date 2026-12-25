@@ -6,8 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint . --ext .js,.jsx,.ts,.tsx --max-warnings=0",
     "test": "vitest run",
+    "typecheck": "tsc --noEmit",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev"
   },
@@ -26,10 +27,10 @@
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "eslint": "^8.57.0",
+    "eslint-config-next": "^15.5.31",
     "prisma": "^6.7.0",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.8.2",
-    "vite-tsconfig-paths": "^6.1.1",
     "vitest": "^5.1.2"
   }
 }
