@@ -39,4 +39,3 @@ describe("captureSchema", () => {
       expect(captureSchema.safeParse({ text, kind }).success).toBe(true);
     }
   });
-});
