@@ -16,17 +16,25 @@ export function Modal({
   title,
   description,
   onClose,
-  children
+  children,
+  focusKey
 }: {
   title: string;
   description?: string;
   onClose: () => void;
   children: ReactNode;
+  /**
+   * Optional value for dialogs that swap internal views (e.g. timer -> form).
+   * When it changes and focus was dropped by an unmounted control, focus moves
+   * to the new view's [data-autofocus] element (or first focusable control).
+   */
+  focusKey?: string | number;
 }) {
   const titleId = useId();
   const descriptionId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
+  const previousFocusKey = useRef(focusKey);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -75,6 +83,20 @@ export function Modal({
       previousFocus?.focus();
     };
   }, []);
+
+  useEffect(() => {
+    if (previousFocusKey.current === focusKey) return;
+    previousFocusKey.current = focusKey;
+    const dialog = dialogRef.current;
+    if (!dialog || (document.activeElement instanceof Node && dialog.contains(document.activeElement))) {
+      return;
+    }
+    const target =
+      dialog.querySelector<HTMLElement>("[data-autofocus]") ??
+      dialog.querySelector<HTMLElement>(focusableSelector) ??
+      dialog;
+    target.focus();
+  }, [focusKey]);
 
   return (
     <div

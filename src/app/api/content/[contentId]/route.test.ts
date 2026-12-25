@@ -49,7 +49,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
   mocks.requireSession.mockResolvedValue({ user: { id: "user_123" } });
-  mocks.contentIdeaFindFirst.mockResolvedValue({ id: "idea_1", userId: "user_123" });
+  mocks.contentIdeaFindFirst.mockResolvedValue({
+    id: "idea_1",
+    userId: "user_123",
+    status: "DRAFT",
+    publishedAt: null
+  });
   mocks.contentIdeaUpdate.mockResolvedValue({ id: "idea_1", status: "DRAFT" });
   mocks.contentIdeaDelete.mockResolvedValue({ id: "idea_1" });
   mocks.workSessionFindFirst.mockResolvedValue({ id: "ws_1", userId: "user_123" });
@@ -151,6 +156,69 @@ describe("API: PATCH /api/content/:contentId", () => {
       where: { id: "idea_1" },
       data: { workSessionId: null, status: "DRAFT" }
     });
+  });
+
+  it("stamps publishedAt and stores publishedUrl when publishing", async () => {
+    const res = await PATCH(
+      patchContent({
+        status: "PUBLISHED",
+        publishedUrl: "https://example.com/published-piece"
+      }),
+      context()
+    );
+
+    expect(res.status).toBe(200);
+    expect(mocks.contentIdeaUpdate).toHaveBeenCalledWith({
+      where: { id: "idea_1" },
+      data: {
+        status: "PUBLISHED",
+        publishedUrl: "https://example.com/published-piece",
+        publishedAt: expect.any(Date)
+      }
+    });
+  });
+
+  it("preserves publishedAt on repeated PUBLISHED edits", async () => {
+    const publishedAt = new Date("2026-12-20T09:00:00.000Z");
+    mocks.contentIdeaFindFirst.mockResolvedValue({
+      id: "idea_1",
+      userId: "user_123",
+      status: "PUBLISHED",
+      publishedAt
+    });
+
+    await PATCH(patchContent({ status: "PUBLISHED", title: "  Tweaked  " }), context());
+
+    expect(mocks.contentIdeaUpdate).toHaveBeenCalledWith({
+      where: { id: "idea_1" },
+      data: { status: "PUBLISHED", title: "Tweaked" }
+    });
+  });
+
+  it("clears publishedAt when unpublishing and allows clearing publishedUrl", async () => {
+    const publishedAt = new Date("2026-12-20T09:00:00.000Z");
+    mocks.contentIdeaFindFirst.mockResolvedValue({
+      id: "idea_1",
+      userId: "user_123",
+      status: "PUBLISHED",
+      publishedAt
+    });
+
+    await PATCH(patchContent({ status: "EDITING", publishedUrl: null }), context());
+
+    expect(mocks.contentIdeaUpdate).toHaveBeenCalledWith({
+      where: { id: "idea_1" },
+      data: { status: "EDITING", publishedUrl: null, publishedAt: null }
+    });
+  });
+
+  it("rejects a malformed publishedUrl", async () => {
+    const res = await PATCH(patchContent({ publishedUrl: "not a url" }), context());
+    const data = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(data.error).toBe("Invalid content");
+    expect(mocks.contentIdeaUpdate).not.toHaveBeenCalled();
   });
 });
 

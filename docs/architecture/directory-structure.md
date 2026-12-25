@@ -35,14 +35,18 @@ soloos/
 │   │   ├── testing.md
 │   │   └── conventions.md
 │   └── planning/
-│       └── next-features.md      # Daily Driver status + next milestones + planning checklist
+│       └── next-features.md      # Focus & Flow + Daily Driver status, next milestones, planning checklist
 ├── prisma/
 │   ├── schema.prisma             # All models and enums
 │   ├── seed.mjs                  # Idempotent demo user/workspace seed (Node ESM)
 │   └── migrations/
 │       ├── migration_lock.toml   # PostgreSQL provider lock
-│       └── 20261222000000_init/
-│           └── migration.sql     # Initial schema SQL (tables, enums, FKs, indexes)
+│       ├── 20261222000000_init/
+│       │   └── migration.sql     # Initial schema SQL (tables, enums, FKs, indexes)
+│       ├── 20261226000000_focus_and_flow/
+│       │   └── migration.sql     # Task.completedAt, ContentIdea.publishedAt/publishedUrl
+│       └── 20261226000001_backfill_content_timestamps/
+│           └── migration.sql     # Backfill timestamps from updatedAt for existing DONE/PUBLISHED rows
 └── src/
     ├── instrumentation.ts        # Node startup env validation (skips build/edge)
     ├── instrumentation.test.ts   # Tests for instrumentation register()
@@ -51,10 +55,11 @@ soloos/
     │   ├── globals.css           # Tailwind import, base styles, animations/reduced motion
     │   ├── not-found.tsx         # 404 page (styled)
     │   ├── page.tsx              # Server dashboard: auth gate, preview lists + accurate counts/today summary
+    │   ├── review/page.tsx       # Server weekly review: Monday-to-now sessions/tasks/published/open loops
     │   ├── projects/page.tsx     # Client projects create/edit/archive/search/delete in AppShell
     │   ├── tasks/page.tsx        # Client task board with create/edit/status/filter/search/delete
-    │   ├── journal/page.tsx      # Client work-session capture/edit/convert-to-idea/delete timeline
-    │   ├── content/page.tsx      # Client content studio with create/edit/status/filter/search/delete
+    │   ├── journal/page.tsx      # Client work-session capture/edit/convert-to-idea/delete + search/filter/drafts
+    │   ├── content/page.tsx      # Client content studio with create/edit/status/filter/search/delete + drafts/publishedUrl
     │   ├── sign-in/page.tsx      # Better Auth email sign-in in AuthLayout
     │   ├── sign-up/page.tsx      # Better Auth registration in AuthLayout
     │   └── api/                  # Route Handlers (HTTP API)
@@ -79,12 +84,13 @@ soloos/
     │       ├── content/[contentId]/route.ts     # PATCH/DELETE content idea
     │       └── content/[contentId]/route.test.ts
     ├── components/
-    │   ├── app-shell.tsx         # Client shell: nav, quick capture, profile, toast
+    │   ├── app-shell.tsx         # Client shell: nav incl. /review, focus timer, project-aware capture, toast
     │   ├── auth-layout.tsx       # Split-panel wrapper for sign-in/sign-up
     │   ├── confirm-dialog.tsx    # Shared delete confirmation modal with pending/error states
     │   ├── dashboard.tsx         # Server dashboard panels, stats, today summary, onboarding checklist
+    │   ├── focus-timer.tsx       # Focus timer hook, trigger, shared-Modal dialog (timer → session → idea)
     │   ├── local-weather-card.tsx# Client weather/time widget (external APIs)
-    │   ├── modal.tsx             # Shared focus-trapped dialog (Escape/overlay, focus restore)
+    │   ├── modal.tsx             # Shared focus-trapped dialog (optional focusKey, Escape/overlay, restore)
     │   ├── profile-menu.tsx      # User menu + sign out (placement/align props)
     │   └── toast.tsx             # useToast hook + status toast
     └── lib/
@@ -95,18 +101,29 @@ soloos/
         ├── auth-config.test.ts   # Better Auth config test
         ├── auth-server.ts        # requireSession() helper
         ├── auth.test.ts          # Tests for requireSession
-        ├── capture.ts            # Zod quick-capture schema
+        ├── capture.ts            # Zod quick-capture schema (optional projectId)
         ├── capture.test.ts       # Tests for capture schema
+        ├── drafts.ts             # Defensive localStorage draft parse/save/clear helpers
+        ├── drafts.test.ts
         ├── env.ts                # Zod env schema + getEnv/parseEnv/formatEnvIssues
         ├── env.test.ts
-        └── prisma.ts             # PrismaClient singleton
+        ├── focus-timer.ts        # Pure focus timer state helpers + defensive deserialize
+        ├── focus-timer.test.ts
+        ├── prisma.ts             # PrismaClient singleton
+        ├── review.ts             # Local Monday week start/range formatting for /review
+        ├── review.test.ts
+        ├── storage.ts            # Best-effort localStorage read/write/remove
+        ├── transitions.ts        # resolveCompletedAt / resolvePublishedAt rules
+        ├── transitions.test.ts
+        ├── url.ts                # isHttpUrl / safeHttpUrl guards
+        └── url.test.ts
 ```
 
 ## Notes
 
-- Tests are colocated next to the code they test (`*.test.ts`) and discovered by Vitest; current suite is 16 files / 103 tests.
+- Tests are colocated next to the code they test (`*.test.ts`) and discovered by Vitest; current suite is 21 files / 160 tests.
 - There is no `src/middleware.ts`, no `public/` assets directory, no `.github` PR/issue templates, and no Docker/infrastructure directory.
-- Component files use kebab-case; app route folders use Next.js route names (`projects`, `tasks`, `journal`, `content`).
+- Component files use kebab-case; app route folders use Next.js route names (`projects`, `tasks`, `journal`, `content`, `review`).
 - `tsconfig.tsbuildinfo` and `.next/` are local build artifacts (gitignored).
 - Path alias: `@/...` resolves to `src/...` in both TypeScript and Vitest.
 - `prisma/seed.mjs` is skipped by normal builds; run with `npm run db:seed` against a migrated database. Generated Prisma client output remains the default (`node_modules/.prisma/client`).

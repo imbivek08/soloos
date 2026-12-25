@@ -1,17 +1,32 @@
 # Planning the Next Feature Set
 
-## Status: Daily Driver milestone implemented (2026-12-25)
+## Status: Focus & Flow milestone implemented (2026-12-26)
 
-The recommended "Daily Driver" milestone (complete Phase 1) has been implemented. A solo builder can now run the Build → Capture → Create → Publish loop in SoloOS with full editing, journal-to-content conversion, accurate dashboard counters, onboarding/search/filter polish, and foundation hardening. No schema changes were required.
+The proposed "Focus & Flow" productivity milestone is implemented on top of the Daily Driver baseline. It adds a device-local focus timer, project-aware quick capture, journal search/filter and local draft autosave, and a weekly review page backed by accurate completion/publish timestamps. No Notion, GitHub, AI, publishing-adapter, or CLI work was started.
 
-### Where SoloOS stands today
+### Where SoloOS stands today (after Focus & Flow)
 
-| Entity | API supports | UI exposes |
+| Entity / surface | Additions in this milestone | UI surfaces |
 |---|---|---|
-| Project | name, description, repoUrl, status (`ACTIVE`/`ARCHIVED`), create/read/update/delete, list `_count` of tasks/sessions, pagination | create; edit modal for all fields incl. archive/reactivate; search; delete confirmation modal |
-| Task | title, description, status, priority 1–5, projectId, create/read/update/delete, status filter, pagination | create with project + priorities 1–5; status board with per-card status select; edit modal for all fields; project filter; search; delete confirmation |
-| WorkSession | summary, details, learnings, blockers, durationMin, projectId, startedAt, create/read/update/delete, pagination | create with all editable inputs; edit modal for all fields; timeline cards; "turn into content idea" modal; delete confirmation |
-| ContentIdea | title, source, angle, format, status, draft, platform, workSessionId, create/read/update/delete (list includes linked session id/summary), pagination | create title/format; edit modal for all fields incl. linked session; linked-session display ("From: …"); status filter pills; search; per-card status select; delete confirmation |
+| Task | optional `completedAt`; stamped when entering `DONE`, cleared when leaving `DONE`, untouched when status is omitted; migration backfills existing `DONE` rows from `updatedAt` | tasks board/edit/status select honor transitions; dashboard "done today" uses `completedAt >= startOfDay`; weekly review lists tasks completed this week |
+| ContentIdea | optional `publishedAt` and `publishedUrl` (http/https, max 500); entering `PUBLISHED` stamps `publishedAt`, leaving clears it; backfill uses `updatedAt` for existing `PUBLISHED` rows | content edit modal exposes `publishedUrl` when published; cards show publish date/safe external link; weekly review lists published pieces this week |
+| WorkSession | unchanged schema; focus timer logs prefilled sessions with duration/project | journal search/project filter and form draft autosave/restore/discard; `/review` shows week sessions and total focus minutes |
+| Quick capture | schema accepts optional trimmed `projectId`; ownership validated (`404 Project not found`); tasks use chosen project or fall back to latest updated project; notes/learnings link chosen project; content ideas ignore/omit it | `AppShell` loads projects, defaults to last-used/recent project, remembers choice on success, hides picker for content ideas, blocks task capture without a project with link to `/projects`, shows context-specific landing toast |
+| Focus timer | pure state helpers (`src/lib/focus-timer.ts`): wall-clock elapsed/remaining, pause/resume/stop/reset, target cap, clock-backward re-anchor, storage serialization/restore, duration formatting | sidebar/mobile triggers, shared `Modal` flow (timer → stop & log prefilled session → optional linked content idea); persisted in localStorage across pages/refreshes |
+| Weekly review | server-rendered `/review` page, Monday 00:00 server local time → now, auth-gated; counts sessions/minutes, completed tasks, published content, open tasks/unpublished ideas | sidebar/mobile nav item and dashboard CTA; empty states and safe `publishedUrl` links |
+
+Also added: shared `Modal` optional `focusKey` to refocus when a dialog swaps internal views; `src/lib/{storage,drafts,review,transitions,url}.ts` helpers; tests for new logic and updated route timestamp/capture behavior (**21 test files / 160 tests**). Migrations `20261226000000_focus_and_flow` and `20261226000001_backfill_content_timestamps` and the updated seed (2 projects, 5 tasks incl. completed timestamp, 1 work session, 3 content ideas incl. 1 published with URL/timestamp) were verified against local PostgreSQL (including a fresh temporary database and idempotent re-seed); pages/APIs were smoke-tested with curl.
+
+### Explicit non-goals / limitations
+
+- No server-side search/pagination or UI pagination controls; journal/content search and filters still inspect the first 100 loaded records.
+- Drafts, focus timer state, and last-used project are device-local localStorage only (no account sync, cross-device sync, or encryption); malformed storage is ignored.
+- Weekly review uses server local time boundaries (same as dashboard today summary) and no `DailyReview`/analytics model; pre-existing done/published rows rely on `updatedAt` backfill.
+- No component/E2E/browser-automation test suite, no rate limiting/middleware, no rich-text editor or calendar/drag-and-drop features, no Notion/GitHub/AI/publishing integrations.
+
+## Previous milestone: Daily Driver implemented (2026-12-25)
+
+The "Daily Driver" milestone (complete Phase 1) had been implemented previously. A solo builder could already run the Build → Capture → Create → Publish loop in SoloOS with full editing, journal-to-content conversion, accurate dashboard counters, onboarding/search/filter polish, and foundation hardening. No schema changes were required for that milestone (the timestamp fields above were added later in Focus & Flow).
 
 ### Implemented scope
 
@@ -32,7 +47,7 @@ The recommended "Daily Driver" milestone (complete Phase 1) has been implemented
 #### 3. Dashboard as a real "daily driver" — done
 
 - Replaced truncated-list-derived counts with 8 accurate Prisma `count()` queries, run in parallel with the four limited preview lists.
-- "Today at a glance" shows sessions started today, tasks marked `DONE` today (`updatedAt >= startOfDay`, a daily approximation), and content ideas added today (`createdAt >= startOfDay`). Boundaries use server local midnight (`new Date()` + `setHours(0,0,0,0)`).
+- "Today at a glance" shows sessions started today, tasks marked `DONE` today, and content ideas added today. Boundaries use server local midnight (`new Date()` + `setHours(0,0,0,0)`). Original approximation used `updatedAt >= startOfDay`; Focus & Flow replaced that with `completedAt >= startOfDay` (backfilled from `updatedAt` for pre-existing done tasks).
 - Today's focus shows up to 6 open tasks; projects, pipeline, and recent work remain compact previews.
 - Onboarding checklist (`GettingStarted`) shows progress (completed steps checked) and remains visible until project → session → idea steps are all complete.
 - Kept `DailyReview` model out of scope until the manual daily summary workflow is validated.
@@ -45,14 +60,14 @@ The recommended "Daily Driver" milestone (complete Phase 1) has been implemented
 - Route tests added for projects, project update/delete, tasks, task update/delete, sessions, session update/delete, content, content update/delete, plus capture, auth config, auth route mounting, env, API helpers, and instrumentation. Auth config test verifies Better Auth wiring.
 - Seed script `prisma/seed.mjs` (`npm run db:seed`) creates a demo user/credential account and sample workspace idempotently (skips samples if the `SoloOS` project exists).
 - CI runs explicit `npm run db:generate` plus typecheck/lint/test/build. Deploy workflow is gated on CI success on `main`, runs `npm run db:deploy` with `DATABASE_URL`, then deploys via Vercel.
-- **Remaining:** migrations/seed were validated statically but not run against a live PostgreSQL database in this environment (startup env validation was manually verified: missing env exits with code 1, valid env starts); workflows were not executed on GitHub; no component/E2E tests or coverage thresholds; no rate limiting or centralized auth middleware; UI has no pagination controls yet and client-side search/filter sees only the first 100 loaded records; auth route test only checks that Better Auth handlers are mounted.
+- **Remaining:** workflows were not executed on GitHub; no component/E2E tests or coverage thresholds; no rate limiting or centralized auth middleware; UI has no pagination controls yet and client-side search/filter sees only the first 100 loaded records; auth route test only checks that Better Auth handlers are mounted. (Migrations/seed were later verified against local PostgreSQL in Focus & Flow.)
 
 #### 5. Onboarding and usability wins — done (remaining polish noted below)
 
 - Empty/partial workspace onboarding checklist on the dashboard; explicit empty-state copy and CTAs on feature pages.
-- Client-side search on projects (name/description/repoUrl), tasks (title/description/project, plus project filter), and content (title/source/angle/draft/platform/linked session, plus stage filter); journal timeline has no search yet.
+- Client-side search on projects (name/description/repoUrl), tasks (title/description/project, plus project filter), and content (title/source/angle/draft/platform/linked session, plus stage filter). Journal search/filter and draft autosave were added in Focus & Flow.
 - Shared `ConfirmDialog` replaces browser `confirm()` on all delete actions; shared `Toast`/`useToast` gives consistent success feedback (including quick capture).
-- Shared `Modal` provides focus trap, focus restore, `data-autofocus`, Escape/overlay close, and `aria-describedby`; cards/buttons include labels and invalid form/API responses use `role="alert"`.
+- Shared `Modal` provides focus trap, focus restore, `data-autofocus`, Escape/overlay close, and `aria-describedby` (Focus & Flow later added optional `focusKey` for dialogs with internal views); cards/buttons include labels and invalid form/API responses use `role="alert"`.
 - Responsive layout, contrast, and reduced-motion CSS are in place; manual browser QA at mobile/desktop sizes was not performed in this environment, and the `AppShell` quick-capture modal does not use the shared focus-trapped `Modal`.
 
 ### Delivery slices
@@ -63,17 +78,17 @@ The recommended "Daily Driver" milestone (complete Phase 1) has been implemented
 | 1 | Project/task/session edit UI (reuse existing routes) | Done |
 | 2 | Content detail/edit + journal→idea conversion | Done |
 | 3 | Accurate dashboard counters + daily focus/review summary | Done |
-| 4 | Seed data + onboarding checklist + search/filter | Done (seed not live-run here) |
+| 4 | Seed data + onboarding checklist + search/filter | Done (live seed verified later against local PostgreSQL) |
 | 5 | CI/deploy hardening (migrations, envs, deploy gating) | Done (not executed on GitHub here) |
 
-## Next steps after the Daily Driver milestone
+## Next steps after Focus & Flow
 
-1. **Operational validation:** run migrations and seed against a staging PostgreSQL database, add Vercel env vars, and manually verify deploy/migration flow on GitHub Actions (plus mobile/desktop accessibility QA).
-2. **Polish before integrations if needed:** UI pagination or server-side search/filter, component/DOM tests, E2E smoke tests, rate limiting, and centralized route protection if requirements grow.
+1. **Operational validation:** run migrations (`db:deploy`) and seed against staging PostgreSQL, add Vercel env vars, and manually verify deploy/migration flow on GitHub Actions (plus mobile/desktop accessibility QA).
+2. **Polish before integrations if needed:** UI pagination or server-side search/filter, component/DOM tests, E2E smoke tests, rate limiting, account-synced drafts/timer state, and richer weekly/trend analytics.
 3. **Phase 2 — Integrations (Notion/GitHub):** add `IntegrationConnection`/sync-audit models, encrypted token storage, and a user-triggered one-way import/export slice first; defer two-way sync until conflict policy, external IDs, and idempotent webhook handling are designed. `Project.repoUrl` is still only a stored URL.
 4. **Phase 3 — AI workflow:** provider adapter interface; pass only user-selected sessions; structured drafts with source links; human approval queue. Never auto-publish; keep approval and publishing separate.
 5. **Phase 4 — Builder CLI:** `solo capture`, `solo today`, `solo log`; requires secure device auth/token management first.
-6. **Phase 5 — Distribution/analytics:** calendar, export/publish adapters, performance import, weekly review.
+6. **Phase 5 — Distribution/analytics:** calendar, export/publish adapters, performance import, deeper progress analytics (manual weekly `/review` shipped in Focus & Flow).
 
 ## Decisions to confirm before committing to the next milestone
 
@@ -81,7 +96,7 @@ The recommended "Daily Driver" milestone (complete Phase 1) has been implemented
 2. **Deployment target and database:** Vercel + managed Postgres (Neon/Supabase/Vercel Postgres)? The deploy workflow exists, but the production provider/environment and migration privileges are not documented in-repo.
 3. **Single-user vs collaboration:** current authorization is strictly per-user; deciding this early prevents rework in schema and API scoping.
 4. **AI provider and privacy constraints:** which provider(s), and what data is allowed to leave the workspace?
-5. **Priority scale and content model:** keep task priorities 1–5 (now exposed end-to-end), and keep drafts in `ContentIdea.draft` or introduce a revisions model?
+5. **Priority scale and content model:** keep task priorities 1–5 (now exposed end-to-end), and keep drafts in `ContentIdea.draft` or introduce a revisions model? Published metadata currently lives in `ContentIdea.publishedAt`/`publishedUrl`.
 6. **Pagination/search scale:** is client-side search within the first 100 records sufficient for near-term usage, or should server-side query params/UI pagination be prioritized?
 
 ## How to plan each upcoming feature set

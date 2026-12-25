@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   BookOpen,
+  CalendarCheck,
   CheckSquare,
   Clapperboard,
   Command,
@@ -19,9 +20,16 @@ import {
   Sparkles,
   X
 } from "lucide-react";
+import {
+  FocusTimerDialog,
+  FocusTimerTrigger,
+  useFocusTimer,
+  type FocusProjectOption
+} from "@/components/focus-timer";
 import { ProfileMenu } from "@/components/profile-menu";
 import { Toast, useToast } from "@/components/toast";
 import { useSession } from "@/lib/auth-client";
+import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
 
 type AppShellProps = {
   children: ReactNode;
@@ -29,12 +37,22 @@ type AppShellProps = {
   onCaptured?: () => void | Promise<void>;
 };
 
+type ProjectOption = FocusProjectOption;
+
+const LAST_PROJECT_STORAGE_KEY = "soloos:last-project-id";
+
+function pickDefaultProjectId(projects: ProjectOption[], preferred: string | null | undefined): string {
+  if (preferred && projects.some(project => project.id === preferred)) return preferred;
+  return projects[0]?.id ?? "";
+}
+
 const navigation = [
   { href: "/", label: "Overview", shortLabel: "Home", icon: LayoutDashboard },
   { href: "/projects", label: "Projects", shortLabel: "Projects", icon: FolderKanban },
   { href: "/tasks", label: "Tasks", shortLabel: "Tasks", icon: ListTodo },
   { href: "/journal", label: "Dev journal", shortLabel: "Journal", icon: BookOpen },
-  { href: "/content", label: "Content studio", shortLabel: "Studio", icon: Clapperboard }
+  { href: "/content", label: "Content studio", shortLabel: "Studio", icon: Clapperboard },
+  { href: "/review", label: "Weekly review", shortLabel: "Review", icon: CalendarCheck }
 ] as const;
 
 const captureKinds = [
@@ -50,25 +68,82 @@ export function AppShell({ children, user, onCaptured }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { data: session } = useSession();
+  const focus = useFocusTimer();
   const [showCapture, setShowCapture] = useState(false);
+  const [showFocus, setShowFocus] = useState(false);
   const [capture, setCapture] = useState("");
   const [kind, setKind] = useState<CaptureKind>("WORK_NOTE");
   const [captureError, setCaptureError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [projects, setProjects] = useState<ProjectOption[]>([]);
+  const [projectsLoaded, setProjectsLoaded] = useState(false);
+  const [lastProjectId, setLastProjectId] = useState("");
+  const [captureProjectId, setCaptureProjectId] = useState("");
+  const captureProjectTouchedRef = useRef(false);
   const { message, showToast } = useToast();
 
   const displayName = user?.name ?? session?.user?.name ?? "Builder";
   const displayEmail = user?.email ?? session?.user?.email ?? "Signed in";
 
+  const loadProjects = useCallback(async () => {
+    try {
+      const response = await fetch("/api/projects");
+      if (!response.ok) return;
+      const body = await response.json().catch(() => ({}));
+      const list: ProjectOption[] = Array.isArray(body.data)
+        ? body.data.map((project: { id: string; name: string }) => ({ id: project.id, name: project.name }))
+        : [];
+      setProjects(list);
+      setProjectsLoaded(true);
+    } catch {
+      // Projects are optional context for capture and focus logging; failures should not block those flows.
+    }
+  }, []);
+
+  useEffect(() => {
+    setLastProjectId(readLocalStorage(LAST_PROJECT_STORAGE_KEY) ?? "");
+    void loadProjects();
+  }, [loadProjects]);
+
+  const rememberProject = useCallback((projectId: string) => {
+    if (!projectId) return;
+    setLastProjectId(projectId);
+    writeLocalStorage(LAST_PROJECT_STORAGE_KEY, projectId);
+  }, []);
+
   const openCapture = useCallback(() => {
     setCaptureError("");
+    captureProjectTouchedRef.current = false;
+    const preferred = readLocalStorage(LAST_PROJECT_STORAGE_KEY) ?? lastProjectId;
+    setCaptureProjectId(pickDefaultProjectId(projects, preferred));
     setShowCapture(true);
-  }, []);
+    void loadProjects();
+  }, [lastProjectId, loadProjects, projects]);
 
   const closeCapture = useCallback(() => {
     setShowCapture(false);
     setCaptureError("");
   }, []);
+
+  useEffect(() => {
+    if (!showCapture || captureProjectTouchedRef.current) return;
+    setCaptureProjectId(current => {
+      if (current && projects.some(project => project.id === current)) return current;
+      const preferred = readLocalStorage(LAST_PROJECT_STORAGE_KEY) ?? lastProjectId;
+      return pickDefaultProjectId(projects, preferred);
+    });
+  }, [projects, showCapture, lastProjectId]);
+
+  function openFocusDialog() {
+    focus.syncNow();
+    setShowFocus(true);
+    void loadProjects();
+  }
+
+  const handleFocusLogged = useCallback(() => {
+    if (onCaptured) void onCaptured();
+    router.refresh();
+  }, [onCaptured, router]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -85,7 +160,15 @@ export function AppShell({ children, user, onCaptured }: AppShellProps) {
           target.tagName === "SELECT" ||
           target.isContentEditable);
 
-      if (!isTyping && !showCapture && !event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === "c") {
+      if (
+        !isTyping &&
+        !showCapture &&
+        !showFocus &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        event.key.toLowerCase() === "c"
+      ) {
         event.preventDefault();
         openCapture();
       }
@@ -93,29 +176,56 @@ export function AppShell({ children, user, onCaptured }: AppShellProps) {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [closeCapture, openCapture, showCapture]);
+  }, [closeCapture, openCapture, showCapture, showFocus]);
 
   async function submitCapture(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!capture.trim() || saving) return;
+    if (kind === "TASK" && projectsLoaded && projects.length === 0) {
+      setCaptureError("Create a project before capturing a task.");
+      return;
+    }
 
     setSaving(true);
     setCaptureError("");
+    const selectedProject = projects.find(project => project.id === captureProjectId) ?? null;
     try {
+      const payload: { text: string; kind: CaptureKind; projectId?: string } = { text: capture, kind };
+      if (kind !== "CONTENT_IDEA" && captureProjectId) payload.projectId = captureProjectId;
+
       const response = await fetch("/api/capture", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: capture, kind })
+        body: JSON.stringify(payload)
       });
 
       if (!response.ok) {
-        setCaptureError("Could not save this capture. Please try again.");
+        const body = await response.json().catch(() => ({}));
+        setCaptureError(
+          typeof body.error === "string" ? body.error : "Could not save this capture. Please try again."
+        );
         return;
       }
 
+      if (kind !== "CONTENT_IDEA" && captureProjectId) rememberProject(captureProjectId);
+      const landingMessage =
+        kind === "CONTENT_IDEA"
+          ? "Content idea saved to the studio."
+          : kind === "TASK"
+            ? selectedProject
+              ? `Task captured in ${selectedProject.name}.`
+              : "Task captured."
+            : kind === "LEARNING"
+              ? selectedProject
+                ? `Learning saved to ${selectedProject.name}.`
+                : "Learning saved to your journal."
+              : selectedProject
+                ? `Work note saved to ${selectedProject.name}.`
+                : "Work note saved to your journal.";
+
       setCapture("");
       setShowCapture(false);
-      showToast("Captured. It is now in your workspace.");
+      showToast(landingMessage);
       if (onCaptured) void onCaptured();
       router.refresh();
     } catch {
@@ -125,6 +235,9 @@ export function AppShell({ children, user, onCaptured }: AppShellProps) {
     }
   }
 
+  const selectedCaptureProject = projects.find(project => project.id === captureProjectId) ?? null;
+  const noProjectsForTask = kind === "TASK" && projectsLoaded && projects.length === 0;
+
   return (
     <div className="relative min-h-screen bg-[#07090f] text-slate-100">
       <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
@@ -132,7 +245,7 @@ export function AppShell({ children, user, onCaptured }: AppShellProps) {
         <div className="absolute -bottom-32 right-0 h-80 w-80 rounded-full bg-sky-500/[0.06] blur-[110px]" />
       </div>
 
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-white/[0.07] bg-[#0a0d15]/95 px-4 py-6 backdrop-blur-xl lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col overflow-y-auto border-r border-white/[0.07] bg-[#0a0d15]/95 px-4 py-6 backdrop-blur-xl lg:flex">
         <Link href="/" className="flex items-center gap-3 px-2">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-lg shadow-violet-950/40">
             <Command size={19} />
@@ -153,6 +266,7 @@ export function AppShell({ children, user, onCaptured }: AppShellProps) {
           </span>
           <kbd className="rounded-md border border-white/10 bg-black/20 px-1.5 py-0.5 font-sans text-[10px] text-slate-400">C</kbd>
         </button>
+        <FocusTimerTrigger timer={focus.timer} now={focus.now} onClick={openFocusDialog} />
 
         <div className="mb-2 mt-8 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-600">Workspace</div>
         <nav className="space-y-1" aria-label="Primary">
@@ -199,6 +313,7 @@ export function AppShell({ children, user, onCaptured }: AppShellProps) {
             <span className="text-sm font-semibold tracking-tight">SoloOS</span>
           </Link>
           <div className="flex items-center gap-2">
+            <FocusTimerTrigger timer={focus.timer} now={focus.now} onClick={openFocusDialog} compact />
             <button
               type="button"
               onClick={openCapture}
@@ -231,7 +346,7 @@ export function AppShell({ children, user, onCaptured }: AppShellProps) {
         aria-label="Primary mobile"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.07] bg-[#0a0d15]/95 px-2 pb-2 pt-1.5 backdrop-blur-xl lg:hidden"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-5">
+        <div className="mx-auto grid max-w-lg grid-cols-6">
           {navigation.map(item => {
             const active = item.href === "/" ? pathname === "/" : pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon;
@@ -338,6 +453,63 @@ export function AppShell({ children, user, onCaptured }: AppShellProps) {
                 <span>{capture.length}/5000</span>
               </div>
 
+              {kind !== "CONTENT_IDEA" && (
+                <div className="mt-4">
+                  <label htmlFor="capture-project" className="block text-xs font-medium text-slate-400">
+                    Project{" "}
+                    {kind === "TASK" ? (
+                      <span className="font-normal text-slate-600">(lands in this project)</span>
+                    ) : (
+                      <span className="font-normal text-slate-600">optional</span>
+                    )}
+                  </label>
+                  <select
+                    id="capture-project"
+                    value={captureProjectId}
+                    onChange={event => {
+                      captureProjectTouchedRef.current = true;
+                      setCaptureProjectId(event.target.value);
+                    }}
+                    disabled={noProjectsForTask}
+                    className="mt-2 w-full rounded-xl border border-white/10 bg-[#080b12] px-3.5 py-2.5 text-sm text-slate-200 outline-none transition-colors focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/10 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {kind !== "TASK" && <option value="">No project (personal)</option>}
+                    {projects.map(project => (
+                      <option key={project.id} value={project.id}>
+                        {project.name}
+                      </option>
+                    ))}
+                    {kind === "TASK" && !projects.length && (
+                      <option value="">{projectsLoaded ? "No projects yet" : "Loading projects..."}</option>
+                    )}
+                  </select>
+                  <p className="mt-1.5 text-[11px] leading-5 text-slate-500">
+                    {kind === "TASK" ? (
+                      noProjectsForTask ? (
+                        <>
+                          Create a project before capturing a task.{" "}
+                          <Link
+                            href="/projects"
+                            onClick={closeCapture}
+                            className="text-violet-300 transition-colors hover:text-violet-200"
+                          >
+                            Open projects
+                          </Link>
+                        </>
+                      ) : selectedCaptureProject ? (
+                        `Task lands in ${selectedCaptureProject.name}.`
+                      ) : (
+                        "Tasks attach to your most recent project."
+                      )
+                    ) : selectedCaptureProject ? (
+                      `Saves to ${selectedCaptureProject.name}.`
+                    ) : (
+                      "Saves to your personal journal."
+                    )}
+                  </p>
+                </div>
+              )}
+
               {captureError && (
                 <p role="alert" className="mt-3 rounded-xl border border-red-400/15 bg-red-500/10 px-3 py-2 text-xs text-red-300">
                   {captureError}
@@ -346,7 +518,7 @@ export function AppShell({ children, user, onCaptured }: AppShellProps) {
 
               <button
                 type="submit"
-                disabled={saving || !capture.trim()}
+                disabled={saving || !capture.trim() || noProjectsForTask}
                 className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-violet-500 px-4 py-3 text-sm font-medium text-white transition-colors hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving && <Loader2 size={15} className="animate-spin" />}
@@ -356,6 +528,23 @@ export function AppShell({ children, user, onCaptured }: AppShellProps) {
           </div>
         </div>
       )}
+
+      <FocusTimerDialog
+        open={showFocus}
+        onClose={() => setShowFocus(false)}
+        timer={focus.timer}
+        now={focus.now}
+        onStart={focus.start}
+        onPause={focus.pause}
+        onResume={focus.resume}
+        onStop={focus.stop}
+        onReset={focus.reset}
+        projects={projects}
+        defaultProjectId={pickDefaultProjectId(projects, lastProjectId)}
+        onRememberProject={rememberProject}
+        onLogged={handleFocusLogged}
+        onToast={showToast}
+      />
     </div>
   );
 }

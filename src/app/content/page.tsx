@@ -1,11 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Clapperboard, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { CalendarDays, Clapperboard, ExternalLink, Loader2, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Modal } from "@/components/modal";
 import { Toast, useToast } from "@/components/toast";
+import {
+  clearDraft,
+  CONTENT_DRAFT_KEY,
+  contentEditDraftKey,
+  hasDraftContent,
+  readDraft,
+  saveDraft
+} from "@/lib/drafts";
+import { safeHttpUrl } from "@/lib/url";
 
 const contentStatuses = [
   "IDEA",
@@ -31,11 +40,73 @@ type Idea = {
   status: ContentStatus;
   draft?: string | null;
   platform?: string | null;
+  publishedUrl?: string | null;
+  publishedAt?: string | null;
   updatedAt?: string;
   workSession?: { id: string; summary: string } | null;
 };
 
 type SessionOption = { id: string; summary: string };
+
+type ContentDraft = { title: string; format: ContentFormat };
+const contentDraftFields = ["title", "format"] as const satisfies readonly (keyof ContentDraft)[];
+const contentDraftDefaults: Record<string, string> = { title: "", format: "SHORT_VIDEO" };
+
+type ContentEditDraft = {
+  title: string;
+  format: ContentFormat;
+  status: ContentStatus;
+  source: string;
+  angle: string;
+  draft: string;
+  platform: string;
+  publishedUrl: string;
+  workSessionId: string;
+};
+
+const contentEditDraftFields = [
+  "title",
+  "format",
+  "status",
+  "source",
+  "angle",
+  "draft",
+  "platform",
+  "publishedUrl",
+  "workSessionId"
+] as const satisfies readonly (keyof ContentEditDraft)[];
+
+type EditFormState = {
+  title: string;
+  format: ContentFormat;
+  status: ContentStatus;
+  source: string;
+  angle: string;
+  draft: string;
+  platform: string;
+  publishedUrl: string;
+  workSessionId: string;
+};
+
+function editFormFromIdea(idea: Idea): EditFormState {
+  return {
+    title: idea.title,
+    format: idea.format,
+    status: idea.status,
+    source: idea.source ?? "",
+    angle: idea.angle ?? "",
+    draft: idea.draft ?? "",
+    platform: idea.platform ?? "",
+    publishedUrl: idea.publishedUrl ?? "",
+    workSessionId: idea.workSession?.id ?? ""
+  };
+}
+
+function formatDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(date);
+}
 
 const statusStyles: Record<string, string> = {
   IDEA: "border-white/10 bg-white/[0.04] text-slate-300",
@@ -66,17 +137,22 @@ export default function ContentPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [draftHydrated, setDraftHydrated] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
   const [editing, setEditing] = useState<Idea | null>(null);
-  const [editForm, setEditForm] = useState({
+  const [editForm, setEditForm] = useState<EditFormState>({
     title: "",
-    format: "SHORT_VIDEO" as ContentFormat,
-    status: "IDEA" as ContentStatus,
+    format: "SHORT_VIDEO",
+    status: "IDEA",
     source: "",
     angle: "",
     draft: "",
     platform: "",
+    publishedUrl: "",
     workSessionId: ""
   });
+  const [editDraftHydrated, setEditDraftHydrated] = useState(false);
+  const [editDraftRestored, setEditDraftRestored] = useState(false);
   const [editError, setEditError] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null);
@@ -108,6 +184,38 @@ export default function ContentPage() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    const saved = readDraft<ContentDraft>(CONTENT_DRAFT_KEY, contentDraftFields);
+    if (saved && hasDraftContent(saved, contentDraftDefaults)) {
+      if (saved.title !== undefined) setTitle(saved.title);
+      if (saved.format !== undefined && contentFormats.includes(saved.format)) setFormat(saved.format);
+      setDraftRestored(true);
+    }
+    setDraftHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!draftHydrated) return;
+    const values: ContentDraft = { title, format };
+    if (!hasDraftContent(values, contentDraftDefaults)) {
+      clearDraft(CONTENT_DRAFT_KEY);
+      return;
+    }
+    saveDraft(CONTENT_DRAFT_KEY, values);
+  }, [draftHydrated, title, format]);
+
+  useEffect(() => {
+    if (!editing || !editDraftHydrated) return;
+    const key = contentEditDraftKey(editing.id);
+    const values: ContentEditDraft = { ...editForm };
+    const baseline: Record<string, string> = { ...editFormFromIdea(editing) };
+    if (!hasDraftContent(values, baseline)) {
+      clearDraft(key);
+      return;
+    }
+    saveDraft(key, values);
+  }, [editing, editDraftHydrated, editForm]);
+
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -123,10 +231,12 @@ export default function ContentPage() {
         setError(body.error ?? "Could not create content idea.");
         return;
       }
+      clearDraft(CONTENT_DRAFT_KEY);
       setTitle("");
       setFormat("SHORT_VIDEO");
       setFilter("ALL");
       setQuery("");
+      setDraftRestored(false);
       showToast("Content idea added.");
       await load();
     } catch {
@@ -164,23 +274,62 @@ export default function ContentPage() {
       throw new Error(body.error ?? "Could not delete content idea.");
     }
     setDeleting(null);
+    clearDraft(contentEditDraftKey(deleting.id));
     showToast("Content idea deleted.");
     await load();
   }
 
   function openEdit(idea: Idea) {
+    const baseline = editFormFromIdea(idea);
+    const saved = readDraft<ContentEditDraft>(contentEditDraftKey(idea.id), contentEditDraftFields);
+    let next: EditFormState = baseline;
+    let restored = false;
+
+    if (saved && hasDraftContent(saved, baseline)) {
+      next = { ...baseline };
+      if (saved.title !== undefined) next.title = saved.title;
+      if (saved.format !== undefined && contentFormats.includes(saved.format)) next.format = saved.format;
+      if (saved.status !== undefined && contentStatuses.includes(saved.status)) next.status = saved.status;
+      if (saved.source !== undefined) next.source = saved.source;
+      if (saved.angle !== undefined) next.angle = saved.angle;
+      if (saved.draft !== undefined) next.draft = saved.draft;
+      if (saved.platform !== undefined) next.platform = saved.platform;
+      if (saved.publishedUrl !== undefined) next.publishedUrl = saved.publishedUrl;
+      if (
+        saved.workSessionId !== undefined &&
+        (saved.workSessionId === "" || sessions.some(session => session.id === saved.workSessionId))
+      ) {
+        next.workSessionId = saved.workSessionId;
+      }
+      restored = hasDraftContent(next, baseline);
+    }
+
     setEditing(idea);
-    setEditForm({
-      title: idea.title,
-      format: idea.format,
-      status: idea.status,
-      source: idea.source ?? "",
-      angle: idea.angle ?? "",
-      draft: idea.draft ?? "",
-      platform: idea.platform ?? "",
-      workSessionId: idea.workSession?.id ?? ""
-    });
+    setEditForm(next);
+    setEditDraftRestored(restored);
+    setEditDraftHydrated(true);
     setEditError("");
+  }
+
+  function closeEdit() {
+    setEditing(null);
+    setEditDraftRestored(false);
+    setEditDraftHydrated(false);
+    setEditError("");
+  }
+
+  function discardEditDraft() {
+    if (!editing) return;
+    clearDraft(contentEditDraftKey(editing.id));
+    setEditForm(editFormFromIdea(editing));
+    setEditDraftRestored(false);
+  }
+
+  function discardCreateDraft() {
+    clearDraft(CONTENT_DRAFT_KEY);
+    setTitle("");
+    setFormat("SHORT_VIDEO");
+    setDraftRestored(false);
   }
 
   async function updateIdea(event: FormEvent<HTMLFormElement>) {
@@ -200,6 +349,7 @@ export default function ContentPage() {
           angle: editForm.angle.trim() || null,
           draft: editForm.draft.trim() || null,
           platform: editForm.platform.trim() || null,
+          publishedUrl: editForm.publishedUrl.trim() || null,
           workSessionId: editForm.workSessionId || null
         })
       });
@@ -208,7 +358,8 @@ export default function ContentPage() {
         setEditError(body.error ?? "Could not update content idea.");
         return;
       }
-      setEditing(null);
+      clearDraft(contentEditDraftKey(editing.id));
+      closeEdit();
       showToast("Content idea updated.");
       await load();
     } catch {
@@ -237,7 +388,7 @@ export default function ContentPage() {
   const stageFilteredIdeas = filter === "ALL" ? ideas : ideas.filter(idea => idea.status === filter);
   const filteredIdeas = needle
     ? stageFilteredIdeas.filter(idea =>
-        [idea.title, idea.source, idea.angle, idea.draft, idea.platform, idea.workSession?.summary]
+        [idea.title, idea.source, idea.angle, idea.draft, idea.platform, idea.publishedUrl, idea.workSession?.summary]
           .filter(Boolean)
           .some(value => (value as string).toLowerCase().includes(needle))
       )
@@ -264,6 +415,21 @@ export default function ContentPage() {
           className="animate-solo-rise rounded-2xl border border-white/[0.07] bg-[#0d111a] p-5 sm:p-6"
           style={{ animationDelay: "60ms" }}
         >
+          {draftRestored && (
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-violet-400/15 bg-violet-500/[0.06] px-3 py-2 text-[11px] text-slate-300">
+              <span className="inline-flex items-center gap-1.5">
+                <RotateCcw size={12} className="shrink-0 text-violet-300" /> Unsaved idea draft restored from this
+                device.
+              </span>
+              <button
+                type="button"
+                onClick={discardCreateDraft}
+                className="shrink-0 rounded-lg px-2 py-1 font-medium text-violet-200 transition-colors hover:bg-violet-500/15"
+              >
+                Discard
+              </button>
+            </div>
+          )}
           <form onSubmit={create} className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <label className="block flex-1 text-xs font-medium text-slate-400">
               New content idea
@@ -367,7 +533,9 @@ export default function ContentPage() {
             </div>
           ) : filteredIdeas.length ? (
             <div className="grid gap-4 sm:grid-cols-2">
-              {filteredIdeas.map(idea => (
+              {filteredIdeas.map(idea => {
+                const publishedHref = safeHttpUrl(idea.publishedUrl);
+                return (
                 <article
                   key={idea.id}
                   className="solo-card flex flex-col rounded-2xl border border-white/[0.07] bg-[#0d111a] p-5"
@@ -418,6 +586,25 @@ export default function ContentPage() {
                       {idea.draft}
                     </p>
                   )}
+                  {idea.status === "PUBLISHED" && (idea.publishedAt || publishedHref) && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                      {idea.publishedAt && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <CalendarDays size={12} /> Published {formatDate(idea.publishedAt)}
+                        </span>
+                      )}
+                      {publishedHref && (
+                        <a
+                          href={publishedHref}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="inline-flex items-center gap-1 text-emerald-300 transition-colors hover:text-emerald-200"
+                        >
+                          View piece <ExternalLink size={11} />
+                        </a>
+                      )}
+                    </div>
+                  )}
 
                   <div className="mt-auto pt-5">
                     <label
@@ -440,7 +627,8 @@ export default function ContentPage() {
                     </select>
                   </div>
                 </article>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <div className="rounded-2xl border border-dashed border-white/10 px-5 py-12 text-center">
@@ -475,9 +663,24 @@ export default function ContentPage() {
         <Modal
           title="Edit content idea"
           description="Shape the idea, link it to a session, or write the draft."
-          onClose={() => setEditing(null)}
+          onClose={closeEdit}
         >
           <form onSubmit={updateIdea} className="space-y-4">
+            {editDraftRestored && (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-violet-400/15 bg-violet-500/[0.06] px-3 py-2 text-[11px] text-slate-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <RotateCcw size={12} className="shrink-0 text-violet-300" /> Unsaved changes restored from this
+                  device.
+                </span>
+                <button
+                  type="button"
+                  onClick={discardEditDraft}
+                  className="shrink-0 rounded-lg px-2 py-1 font-medium text-violet-200 transition-colors hover:bg-violet-500/15"
+                >
+                  Discard
+                </button>
+              </div>
+            )}
             <label className="block text-xs font-medium text-slate-400">
               Title
               <input
@@ -579,6 +782,23 @@ export default function ContentPage() {
                 </select>
               </label>
             </div>
+            {editForm.status === "PUBLISHED" && (
+              <label className="block text-xs font-medium text-slate-400">
+                Published URL <span className="font-normal text-slate-600">optional</span>
+                <input
+                  type="url"
+                  value={editForm.publishedUrl}
+                  onChange={event => setEditForm(current => ({ ...current, publishedUrl: event.target.value }))}
+                  maxLength={500}
+                  placeholder="https://..."
+                  className="mt-2 w-full rounded-xl border border-white/10 bg-[#080b12] px-3.5 py-2.5 text-sm text-slate-100 outline-none transition-colors placeholder:text-slate-600 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/10"
+                />
+                <span className="mt-1 block text-[11px] leading-5 text-slate-600">
+                  Shown in your weekly review. The publish date is stamped when status enters Published and cleared
+                  when it leaves.
+                </span>
+              </label>
+            )}
             {editError && (
               <p role="alert" className="rounded-xl border border-red-400/15 bg-red-500/10 px-3 py-2 text-xs text-red-300">
                 {editError}
@@ -587,7 +807,7 @@ export default function ContentPage() {
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setEditing(null)}
+                onClick={closeEdit}
                 className="rounded-xl border border-white/10 px-4 py-2.5 text-sm text-slate-300 transition-colors hover:bg-white/[0.05]"
               >
                 Cancel

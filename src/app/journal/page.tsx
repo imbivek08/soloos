@@ -13,12 +13,15 @@ import {
   NotebookPen,
   Pencil,
   Plus,
+  RotateCcw,
+  Search,
   Trash2
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Modal } from "@/components/modal";
 import { Toast, useToast } from "@/components/toast";
+import { clearDraft, hasDraftContent, JOURNAL_DRAFT_KEY, readDraft, saveDraft } from "@/lib/drafts";
 
 type Project = { id: string; name: string };
 type Session = {
@@ -46,6 +49,33 @@ function sentenceCase(value: string) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+type JournalDraft = {
+  summary: string;
+  details: string;
+  learnings: string;
+  blockers: string;
+  duration: string;
+  projectId: string;
+};
+
+const journalDraftFields = [
+  "summary",
+  "details",
+  "learnings",
+  "blockers",
+  "duration",
+  "projectId"
+] as const satisfies readonly (keyof JournalDraft)[];
+
+const journalDraftDefaults: Record<string, string> = {
+  summary: "",
+  details: "",
+  learnings: "",
+  blockers: "",
+  duration: "",
+  projectId: ""
+};
+
 export default function JournalPage() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -58,6 +88,11 @@ export default function JournalPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [projectsLoaded, setProjectsLoaded] = useState(false);
+  const [query, setQuery] = useState("");
+  const [projectFilter, setProjectFilter] = useState("ALL");
+  const [draftHydrated, setDraftHydrated] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
 
   const [editingSession, setEditingSession] = useState<Session | null>(null);
   const [editForm, setEditForm] = useState({
@@ -91,7 +126,12 @@ export default function JournalPage() {
       if (!sessionResponse.ok || !projectResponse.ok) throw new Error("Request failed");
       const [sessionBody, projectBody] = await Promise.all([sessionResponse.json(), projectResponse.json()]);
       setSessions(sessionBody.data ?? []);
-      setProjects(projectBody.data ?? []);
+      const nextProjects: Project[] = projectBody.data ?? [];
+      setProjects(nextProjects);
+      setProjectsLoaded(true);
+      setProjectFilter(current =>
+        current === "ALL" || nextProjects.some(project => project.id === current) ? current : "ALL"
+      );
     } catch {
       setError("Could not load your journal.");
     } finally {
@@ -102,6 +142,42 @@ export default function JournalPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const saved = readDraft<JournalDraft>(JOURNAL_DRAFT_KEY, journalDraftFields);
+    if (saved && hasDraftContent(saved, journalDraftDefaults)) {
+      if (saved.summary !== undefined) setSummary(saved.summary);
+      if (saved.details !== undefined) setDetails(saved.details);
+      if (saved.learnings !== undefined) setLearnings(saved.learnings);
+      if (saved.blockers !== undefined) setBlockers(saved.blockers);
+      if (saved.duration !== undefined) setDuration(saved.duration);
+      if (saved.projectId !== undefined) setProjectId(saved.projectId);
+      setDraftRestored(true);
+    }
+    setDraftHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!draftHydrated) return;
+    const values: JournalDraft = {
+      summary,
+      details,
+      learnings,
+      blockers,
+      duration,
+      projectId
+    };
+    if (!hasDraftContent(values, journalDraftDefaults)) {
+      clearDraft(JOURNAL_DRAFT_KEY);
+      return;
+    }
+    saveDraft(JOURNAL_DRAFT_KEY, values);
+  }, [draftHydrated, summary, details, learnings, blockers, duration, projectId]);
+
+  useEffect(() => {
+    if (!projectsLoaded || !projectId) return;
+    if (!projects.some(project => project.id === projectId)) setProjectId("");
+  }, [projectsLoaded, projectId, projects]);
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -126,12 +202,14 @@ export default function JournalPage() {
         setError(body.error ?? "Could not save work session.");
         return;
       }
+      clearDraft(JOURNAL_DRAFT_KEY);
       setSummary("");
       setDetails("");
       setLearnings("");
       setBlockers("");
       setDuration("");
       setProjectId("");
+      setDraftRestored(false);
       showToast("Work session saved.");
       await load();
     } catch {
@@ -205,6 +283,17 @@ export default function JournalPage() {
     }
   }
 
+  function discardDraft() {
+    clearDraft(JOURNAL_DRAFT_KEY);
+    setSummary("");
+    setDetails("");
+    setLearnings("");
+    setBlockers("");
+    setDuration("");
+    setProjectId("");
+    setDraftRestored(false);
+  }
+
   function openConvert(session: Session) {
     setIdeaSession(session);
     setIdeaTitle(session.summary);
@@ -244,6 +333,18 @@ export default function JournalPage() {
     }
   }
 
+  const needle = query.trim().toLowerCase();
+  const filtersActive = needle.length > 0 || projectFilter !== "ALL";
+  const visibleSessions = sessions.filter(session => {
+    const matchesProject = projectFilter === "ALL" || session.project?.id === projectFilter;
+    const matchesQuery =
+      !needle ||
+      [session.summary, session.details, session.learnings, session.blockers, session.project?.name]
+        .filter((value): value is string => Boolean(value))
+        .some(value => value.toLowerCase().includes(needle));
+    return matchesProject && matchesQuery;
+  });
+
   return (
     <AppShell onCaptured={load}>
       <div className="space-y-8">
@@ -275,6 +376,22 @@ export default function JournalPage() {
                 <p className="text-[11px] text-slate-500">A few honest lines beat a perfect report.</p>
               </div>
             </div>
+
+            {draftRestored && (
+              <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-violet-400/15 bg-violet-500/[0.06] px-3 py-2 text-[11px] text-slate-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <RotateCcw size={12} className="shrink-0 text-violet-300" /> Unsaved draft restored from this
+                  device.
+                </span>
+                <button
+                  type="button"
+                  onClick={discardDraft}
+                  className="shrink-0 rounded-lg px-2 py-1 font-medium text-violet-200 transition-colors hover:bg-violet-500/15"
+                >
+                  Discard
+                </button>
+              </div>
+            )}
 
             <form onSubmit={create} className="space-y-4">
               <label className="block text-xs font-medium text-slate-400">
@@ -376,15 +493,55 @@ export default function JournalPage() {
           <section className="animate-solo-rise space-y-3" style={{ animationDelay: "120ms" }}>
             <div className="flex items-center justify-between gap-4">
               <h2 className="text-sm font-semibold text-slate-200">Recent sessions</h2>
-              {!loading && sessions.length > 0 && <span className="text-[11px] text-slate-500">Newest first</span>}
+              {!loading && sessions.length > 0 && (
+                <span className="text-[11px] text-slate-500">
+                  {filtersActive ? `${visibleSessions.length} of ${sessions.length}` : "Newest first"}
+                </span>
+              )}
             </div>
+
+            {!loading && sessions.length > 0 && (
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <label className="relative block flex-1">
+                  <span className="sr-only">Search journal</span>
+                  <Search
+                    size={13}
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-600"
+                  />
+                  <input
+                    value={query}
+                    onChange={event => setQuery(event.target.value)}
+                    placeholder="Search sessions, details, learnings..."
+                    className="w-full rounded-xl border border-white/10 bg-[#080b12] py-2 pl-8 pr-3 text-xs text-slate-100 outline-none transition-colors placeholder:text-slate-600 focus:border-violet-400/60"
+                  />
+                </label>
+                {projects.length > 1 && (
+                  <label className="flex items-center gap-2 text-xs text-slate-500">
+                    Project
+                    <select
+                      value={projectFilter}
+                      onChange={event => setProjectFilter(event.target.value)}
+                      className="rounded-xl border border-white/10 bg-[#080b12] px-3 py-2 text-xs text-slate-200 outline-none transition-colors focus:border-violet-400/60"
+                    >
+                      <option value="ALL">All projects</option>
+                      {projects.map(project => (
+                        <option key={project.id} value={project.id}>
+                          {project.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+            )}
 
             {loading ? (
               <div className="flex items-center gap-2 rounded-2xl border border-white/[0.07] bg-[#0d111a] px-5 py-10 text-sm text-slate-500">
                 <Loader2 size={15} className="animate-spin" /> Loading journal...
               </div>
             ) : sessions.length ? (
-              sessions.map(session => (
+              visibleSessions.length ? (
+                visibleSessions.map(session => (
                 <article key={session.id} className="solo-card rounded-2xl border border-white/[0.07] bg-[#0d111a] p-5">
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
@@ -457,6 +614,27 @@ export default function JournalPage() {
                   )}
                 </article>
               ))
+              ) : (
+                <div className="rounded-2xl border border-dashed border-white/10 px-5 py-12 text-center">
+                  <div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-white/[0.04] text-slate-500">
+                    <Search size={19} />
+                  </div>
+                  <p className="mt-3 text-sm font-medium text-slate-200">No matching sessions</p>
+                  <p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-slate-500">
+                    Try a different search or clear the filters.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery("");
+                      setProjectFilter("ALL");
+                    }}
+                    className="mt-4 rounded-xl border border-white/10 px-3 py-2 text-xs text-slate-300 transition-colors hover:bg-white/[0.05]"
+                  >
+                    Clear filters
+                  </button>
+                </div>
+              )
             ) : (
               <div className="rounded-2xl border border-dashed border-white/10 px-5 py-12 text-center">
                 <div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-white/[0.04] text-slate-500">

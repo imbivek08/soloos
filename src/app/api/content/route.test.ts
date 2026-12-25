@@ -163,4 +163,42 @@ describe("API: POST /api/content", () => {
       data: { title: "Founder lessons", userId: "user_123" }
     });
   });
+
+  it("stamps publishedAt and stores a valid publishedUrl when created as PUBLISHED", async () => {
+    await POST(
+      postContent({
+        title: "Shipped",
+        status: "PUBLISHED",
+        publishedUrl: "https://example.com/posts/shipped"
+      })
+    );
+
+    expect(mocks.contentIdeaCreate).toHaveBeenCalledWith({
+      data: {
+        title: "Shipped",
+        status: "PUBLISHED",
+        publishedUrl: "https://example.com/posts/shipped",
+        publishedAt: expect.any(Date),
+        userId: "user_123"
+      }
+    });
+  });
+
+  it("rejects a malformed publishedUrl", async () => {
+    const res = await POST(postContent({ title: "Shipped", publishedUrl: "not a url" }));
+    const data = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(data.error).toBe("Invalid content");
+    expect(mocks.contentIdeaCreate).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-http publishedUrl schemes", async () => {
+    const res = await POST(postContent({ title: "Shipped", publishedUrl: "javascript:alert(1)" }));
+    const data = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(data.error).toBe("Invalid content");
+    expect(mocks.contentIdeaCreate).not.toHaveBeenCalled();
+  });
 });

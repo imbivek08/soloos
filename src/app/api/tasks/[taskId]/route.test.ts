@@ -49,7 +49,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
   mocks.requireSession.mockResolvedValue({ user: { id: "user_123" } });
-  mocks.taskFindFirst.mockResolvedValue({ id: "task_1", userId: "user_123" });
+  mocks.taskFindFirst.mockResolvedValue({
+    id: "task_1",
+    userId: "user_123",
+    status: "TODO",
+    completedAt: null
+  });
   mocks.taskUpdate.mockResolvedValue({ id: "task_1", status: "DONE" });
   mocks.taskDelete.mockResolvedValue({ id: "task_1" });
   mocks.projectFindFirst.mockResolvedValue({ id: "proj_1", userId: "user_123" });
@@ -115,7 +120,7 @@ describe("API: PATCH /api/tasks/:taskId", () => {
     expect(mocks.projectFindFirst).not.toHaveBeenCalled();
     expect(mocks.taskUpdate).toHaveBeenCalledWith({
       where: { id: "task_1" },
-      data: { title: "Ship it", status: "DONE" }
+      data: { title: "Ship it", status: "DONE", completedAt: expect.any(Date) }
     });
   });
 
@@ -129,6 +134,58 @@ describe("API: PATCH /api/tasks/:taskId", () => {
     expect(mocks.taskUpdate).toHaveBeenCalledWith({
       where: { id: "task_1" },
       data: { projectId: "proj_1", priority: 1 }
+    });
+  });
+
+  it("keeps the original completedAt when an already-done task is updated", async () => {
+    const completedAt = new Date("2026-12-20T09:00:00.000Z");
+    mocks.taskFindFirst.mockResolvedValue({
+      id: "task_1",
+      userId: "user_123",
+      status: "DONE",
+      completedAt
+    });
+
+    const res = await PATCH(patchTask({ status: "DONE", title: "  Renamed  " }), context());
+
+    expect(res.status).toBe(200);
+    expect(mocks.taskUpdate).toHaveBeenCalledWith({
+      where: { id: "task_1" },
+      data: { title: "Renamed", status: "DONE" }
+    });
+  });
+
+  it("clears completedAt when a done task is reopened", async () => {
+    const completedAt = new Date("2026-12-20T09:00:00.000Z");
+    mocks.taskFindFirst.mockResolvedValue({
+      id: "task_1",
+      userId: "user_123",
+      status: "DONE",
+      completedAt
+    });
+
+    await PATCH(patchTask({ status: "IN_PROGRESS" }), context());
+
+    expect(mocks.taskUpdate).toHaveBeenCalledWith({
+      where: { id: "task_1" },
+      data: { status: "IN_PROGRESS", completedAt: null }
+    });
+  });
+
+  it("leaves completedAt untouched on edits that omit status", async () => {
+    const completedAt = new Date("2026-12-20T09:00:00.000Z");
+    mocks.taskFindFirst.mockResolvedValue({
+      id: "task_1",
+      userId: "user_123",
+      status: "DONE",
+      completedAt
+    });
+
+    await PATCH(patchTask({ priority: 2 }), context());
+
+    expect(mocks.taskUpdate).toHaveBeenCalledWith({
+      where: { id: "task_1" },
+      data: { priority: 2 }
     });
   });
 });

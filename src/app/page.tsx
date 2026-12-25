@@ -57,7 +57,7 @@ export default async function Home() {
     prisma.workSession.count({ where: { userId } }),
     prisma.contentIdea.count({ where: { userId } }),
     prisma.workSession.count({ where: { userId, startedAt: { gte: startOfDay } } }),
-    prisma.task.count({ where: { userId, status: "DONE", updatedAt: { gte: startOfDay } } }),
+    prisma.task.count({ where: { userId, completedAt: { gte: startOfDay } } }),
     prisma.contentIdea.count({ where: { userId, createdAt: { gte: startOfDay } } })
   ]);
 

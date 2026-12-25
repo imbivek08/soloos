@@ -102,7 +102,8 @@ async function seedWorkspace(user) {
         status: "DONE",
         priority: 2,
         projectId: portfolio.id,
-        userId: user.id
+        userId: user.id,
+        completedAt: new Date()
       },
       {
         title: "Write project one-liners",
@@ -150,6 +151,18 @@ async function seedWorkspace(user) {
         format: "TEXT_POST",
         status: "IDEA",
         userId: user.id
+      },
+      {
+        title: "How I turned a build session into a post",
+        source: workSession.details,
+        angle: "Show the exact journal-to-draft loop without skipping the human edit.",
+        format: "TEXT_POST",
+        status: "PUBLISHED",
+        platform: "Blog",
+        publishedUrl: "https://example.com/blog/build-session-to-post",
+        publishedAt: new Date(),
+        workSessionId: workSession.id,
+        userId: user.id
       }
     ]
   });
@@ -164,7 +177,7 @@ async function main() {
   console.log(`Demo user: ${user.email}${created ? " (created)" : " (existing)"}`);
   if (created) console.log(`Demo password: ${demoPassword}`);
   if (seeded) {
-    console.log("Seeded 2 projects, 5 tasks, 1 work session, and 2 content ideas.");
+    console.log("Seeded 2 projects, 5 tasks, 1 work session, and 3 content ideas (1 published).");
   }
 }
 

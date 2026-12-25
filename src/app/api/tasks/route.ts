@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth-server";
 import { jsonError, parsePagination, withRouteErrorHandling } from "@/lib/api";
+import { resolveCompletedAt } from "@/lib/transitions";
 
 const taskSchema = z.object({
   title: z.string().trim().min(1).max(180),
@@ -40,6 +41,13 @@ export const POST = withRouteErrorHandling(async (req: Request) => {
   if (!parsed.success) return jsonError("Invalid task", 400, parsed.error.flatten());
   const project = await prisma.project.findFirst({ where: { id: parsed.data.projectId, userId: session.user.id } });
   if (!project) return jsonError("Project not found", 404);
-  const task = await prisma.task.create({ data: { ...parsed.data, userId: session.user.id } });
+  const completedAt = resolveCompletedAt(parsed.data.status, null, new Date());
+  const task = await prisma.task.create({
+    data: {
+      ...parsed.data,
+      ...(completedAt ? { completedAt } : {}),
+      userId: session.user.id
+    }
+  });
   return NextResponse.json({ data: task }, { status: 201 });
 });

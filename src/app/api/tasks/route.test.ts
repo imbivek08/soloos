@@ -148,4 +148,18 @@ describe("API: POST /api/tasks", () => {
       }
     });
   });
+
+  it("stamps completedAt when a task is created as DONE", async () => {
+    await POST(postTask({ title: "Already shipped", status: "DONE", projectId: "proj_1" }));
+
+    expect(mocks.taskCreate).toHaveBeenCalledWith({
+      data: {
+        title: "Already shipped",
+        status: "DONE",
+        projectId: "proj_1",
+        completedAt: expect.any(Date),
+        userId: "user_123"
+      }
+    });
+  });
 });

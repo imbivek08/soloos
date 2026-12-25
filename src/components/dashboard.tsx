@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, ArrowRight, ArrowUpRight, BookOpen, CheckCircle2, Clapperboard, Code2, Sparkles, Target } from "lucide-react";
+import { Activity, ArrowRight, ArrowUpRight, BookOpen, CalendarCheck, CheckCircle2, Clapperboard, Code2, Sparkles, Target } from "lucide-react";
 import { LocalWeatherCard } from "@/components/local-weather-card";
 
 type Project = { id: string; name: string; description?: string | null; status: string; taskCount: number };
@@ -155,7 +155,7 @@ export function Dashboard({
           <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">Today at a glance</div>
           <h2 className="mt-1 text-sm font-semibold text-slate-100">A quiet check-in on your momentum</h2>
         </div>
-        <div className="flex flex-wrap gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/15 bg-emerald-400/10 px-3 py-1.5 text-emerald-200">
             <Activity size={13} /> {today.sessions} {today.sessions === 1 ? "session" : "sessions"} logged
           </span>
@@ -165,6 +165,12 @@ export function Dashboard({
           <span className="inline-flex items-center gap-1.5 rounded-full border border-fuchsia-400/15 bg-fuchsia-400/10 px-3 py-1.5 text-fuchsia-200">
             <Clapperboard size={13} /> {today.ideas} {today.ideas === 1 ? "idea" : "ideas"} added
           </span>
+          <Link
+            href="/review"
+            className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/25 bg-violet-500/10 px-3 py-1.5 text-violet-200 transition-colors hover:border-violet-400/45 hover:bg-violet-500/15"
+          >
+            <CalendarCheck size={13} /> Weekly review <ArrowRight size={12} />
+          </Link>
         </div>
       </section>
 

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth-server";
 import { jsonError, withRouteErrorHandling } from "@/lib/api";
+import { resolveCompletedAt } from "@/lib/transitions";
 
 const updateTask = z.object({
   title: z.string().trim().min(1).max(180).optional(),
@@ -25,7 +26,14 @@ export const PATCH = withRouteErrorHandling(
       const project = await prisma.project.findFirst({ where: { id: parsed.data.projectId, userId: session.user.id } });
       if (!project) return jsonError("Project not found", 404);
     }
-    const task = await prisma.task.update({ where: { id: taskId }, data: parsed.data });
+    const data: z.infer<typeof updateTask> & { completedAt?: Date | null } = { ...parsed.data };
+    const completedAt = resolveCompletedAt(
+      parsed.data.status,
+      existing ? { status: existing.status, completedAt: existing.completedAt } : null,
+      new Date()
+    );
+    if (completedAt !== undefined) data.completedAt = completedAt;
+    const task = await prisma.task.update({ where: { id: taskId }, data });
     return NextResponse.json({ data: task });
   }
 );

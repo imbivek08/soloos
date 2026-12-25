@@ -3,6 +3,14 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth-server";
 import { jsonError, parsePagination, withRouteErrorHandling } from "@/lib/api";
+import { resolvePublishedAt } from "@/lib/transitions";
+import { isHttpUrl } from "@/lib/url";
+
+const publishedUrlSchema = z
+  .string()
+  .url()
+  .max(500)
+  .refine(isHttpUrl, { message: "Published URL must use http or https" });
 
 const contentSchema = z.object({
   title: z.string().trim().min(1).max(180),
@@ -14,6 +22,7 @@ const contentSchema = z.object({
     .optional(),
   draft: z.string().max(50000).optional(),
   platform: z.string().trim().max(100).optional(),
+  publishedUrl: publishedUrlSchema.optional(),
   workSessionId: z.string().nullable().optional()
 });
 
@@ -42,6 +51,13 @@ export const POST = withRouteErrorHandling(async (req: Request) => {
     });
     if (!workSession) return jsonError("Work session not found", 404);
   }
-  const item = await prisma.contentIdea.create({ data: { ...parsed.data, userId: session.user.id } });
+  const publishedAt = resolvePublishedAt(parsed.data.status, null, new Date());
+  const item = await prisma.contentIdea.create({
+    data: {
+      ...parsed.data,
+      ...(publishedAt ? { publishedAt } : {}),
+      userId: session.user.id
+    }
+  });
   return NextResponse.json({ data: item }, { status: 201 });
 });

@@ -28,7 +28,8 @@ Conventions below are derived from the existing codebase; follow them for consis
 - Wrap CRUD handlers with `withRouteErrorHandling` from `@/lib/api` and return errors through `jsonError`; unexpected errors log via `console.error` and return `500 { error: "Internal server error" }`. `/api/capture` uses its own `try/catch` and custom `500` message.
 - Validate request bodies with Zod `safeParse`; return `400` via `jsonError(error, 400, parsed.error.flatten())` (the `/api/capture` route uses a shared schema in `src/lib/capture.ts` and returns `{ error }` only).
 - List endpoints parse `?limit=`/`?offset=` with `parsePagination` (default limit 100, max 200; offset default 0) and return `{ data, meta: { limit, offset } }`. `GET /api/tasks` supports `?status=` and ignores unknown values.
-- Scope reads and writes by `session.user.id`; for ID routes, fetch with `findFirst({ where: { id, userId } })` and return `404` before update/delete. Validate ownership of linked `projectId` / `workSessionId` the same way; skip the lookup when a link is unchanged or cleared to `null`.
+- Scope reads and writes by `session.user.id`; for ID routes, fetch with `findFirst({ where: { id, userId } })` and return `404` before update/delete. Validate ownership of linked `projectId` / `workSessionId` the same way; skip the lookup when a link is unchanged or cleared to `null`. Optional capture `projectId` is validated before creating anything.
+- Timestamp transitions: use `resolveCompletedAt`/`resolvePublishedAt` from `src/lib/transitions.ts` when creating/updating tasks/content. `Task.completedAt` is stamped entering `DONE`, cleared leaving `DONE`, and untouched when `status` is omitted; `ContentIdea.publishedAt` follows the same rule for `PUBLISHED`. `publishedUrl` is optional/nullable, max 500 chars, and must be http/https (`isHttpUrl` from `src/lib/url.ts`); validate client-side external links with `safeHttpUrl`.
 - Success responses: `{ data: ... }` with `201` for creates, `200` otherwise; deletes return `{ data: { id } }`. Quick capture returns `{ id, type }` with `201` (no `meta`).
 - Error responses: `{ error: string }` (plus `details` where Zod flatten is used). Use `404` for missing/unowned records, `409` for capture task with no project, `500` for unexpected failures.
 - Prisma access goes through the singleton `src/lib/prisma.ts` (`import { prisma } from "@/lib/prisma"`). Never instantiate `PrismaClient` in routes.
@@ -54,8 +55,10 @@ Conventions below are derived from the existing codebase; follow them for consis
 
 - Tailwind CSS v4 via `@import "tailwindcss"` in `src/app/globals.css`; no component library or CSS modules.
 - Use existing dark palette/styles (`#07090f` background, `#0d111a` surfaces, white opacity borders, violet accents) and utility classes inline.
-- Use shared layout components: authenticated pages inside `AppShell` (with `onCaptured` when a client page needs reload), auth screens inside `AuthLayout`. Global quick capture lives in `AppShell` — don't duplicate per page.
-- Use shared `Modal` for dialogs (`title`, optional `description`, Escape/overlay close, focus trap/restore, `data-autofocus` on preferred initial field), `ConfirmDialog` instead of browser `confirm()` for deletes, and `Toast`/`useToast` for success feedback.
+- Use shared layout components: authenticated pages inside `AppShell` (with `onCaptured` when a client page needs reload), auth screens inside `AuthLayout`. Global quick capture and focus timer triggers/dialog live in `AppShell` — don't duplicate per page.
+- Use shared `Modal` for dialogs (`title`, optional `description`, Escape/overlay close, focus trap/restore, `data-autofocus` on preferred initial field, optional `focusKey` when internal views swap and the previous control unmounts), `ConfirmDialog` instead of browser `confirm()` for deletes, and `Toast`/`useToast` for success feedback. The quick-capture dialog in `AppShell` remains a custom overlay/escape implementation.
+- Device-local state (focus timer, last-used project, journal/content drafts) lives in browser localStorage via best-effort helpers in `src/lib/storage.ts`/`src/lib/drafts.ts` with versioned keys (`soloos:focus-timer:v1`, `soloos:last-project-id`, `soloos:journal-draft:v1`, `soloos:content-new-draft:v1`, `soloos:content-edit-draft:v1:<id>`). Never store secrets; ignore malformed data safely; do not imply account sync.
+- Weekly review boundaries use server local time via `getWeekStart` (Monday 00:00 local) from `src/lib/review.ts`, matching dashboard local-midnight today summary.
 - Client pages track loading/submitting/error states inline; use `Loader2` for pending actions and show API error messages in `role="alert"` containers.
 - Use `lucide-react` icons.
 - Reuse `globals.css` animation helpers (`animate-solo-rise`, `animate-solo-fade`, `animate-solo-dialog`, `solo-card`); respect `prefers-reduced-motion` (already handled globally).
@@ -65,7 +68,7 @@ Conventions below are derived from the existing codebase; follow them for consis
 
 - Colocate unit tests as `<name>.test.ts` next to source.
 - Use `vi.hoisted` + `vi.mock` to isolate Prisma/auth/env/Next modules; clear mocks in `beforeEach`; no live DB needed.
-- Cover validation boundaries, status codes, ownership checks, and linked-record verification; extend route tests when changing handlers. For dynamic routes pass `{ params: Promise.resolve({ ... }) }` as the Next.js 15 context.
+- Cover validation boundaries, status codes, ownership checks, linked-record verification, timestamp transitions, and URL validation; extend route tests when changing handlers. For dynamic routes pass `{ params: Promise.resolve({ ... }) }` as the Next.js 15 context.
 - Route 500 tests should cover both success/passthrough and unexpected failure logging.
 - Run `npm run typecheck`, `npm run lint`, `npm run test`, and `npm run build` before opening a PR (matches CI).
 
