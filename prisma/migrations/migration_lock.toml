@@ -1,0 +1,2 @@
+# This file should be created by Prisma Migrate
+provider = "postgresql"
