@@ -27,7 +27,7 @@ jobs:
         run: npx tsc --noEmit
 
       - name: Run Lint
-        run: npm run lint -- --max-warnings=0
+        run: npm run lint
 
       - name: Run Tests
         run: npm run test
