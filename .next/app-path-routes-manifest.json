@@ -1,0 +1,20 @@
+{
+  "/_not-found/page": "/_not-found",
+  "/api/capture/route": "/api/capture",
+  "/api/content/[contentId]/route": "/api/content/[contentId]",
+  "/api/content/route": "/api/content",
+  "/api/projects/[projectId]/route": "/api/projects/[projectId]",
+  "/api/projects/route": "/api/projects",
+  "/api/sessions/[sessionId]/route": "/api/sessions/[sessionId]",
+  "/api/sessions/route": "/api/sessions",
+  "/api/tasks/[taskId]/route": "/api/tasks/[taskId]",
+  "/api/tasks/route": "/api/tasks",
+  "/api/auth/[...all]/route": "/api/auth/[...all]",
+  "/content/page": "/content",
+  "/journal/page": "/journal",
+  "/projects/page": "/projects",
+  "/sign-in/page": "/sign-in",
+  "/sign-up/page": "/sign-up",
+  "/tasks/page": "/tasks",
+  "/page": "/"
+}
