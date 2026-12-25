@@ -40,3 +40,4 @@ jobs:
         with:
           name: nextjs-build
           path: .next/
+          include-hidden-files: true
