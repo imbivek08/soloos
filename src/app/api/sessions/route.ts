@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth-server";
+import { jsonError, parsePagination, withRouteErrorHandling } from "@/lib/api";
 
 const sessionSchema = z.object({
   summary: z.string().trim().min(1).max(180),
@@ -12,26 +13,29 @@ const sessionSchema = z.object({
   projectId: z.string().nullable().optional()
 });
 
-export async function GET() {
+export const GET = withRouteErrorHandling(async (req: Request) => {
   const session = await requireSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!session) return jsonError("Unauthorized", 401);
+  const { limit, offset } = parsePagination(new URL(req.url).searchParams);
   const items = await prisma.workSession.findMany({
     where: { userId: session.user.id },
     include: { project: true },
-    orderBy: { startedAt: "desc" }
+    orderBy: { startedAt: "desc" },
+    take: limit,
+    skip: offset
   });
-  return NextResponse.json({ data: items });
-}
+  return NextResponse.json({ data: items, meta: { limit, offset } });
+});
 
-export async function POST(req: Request) {
+export const POST = withRouteErrorHandling(async (req: Request) => {
   const session = await requireSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!session) return jsonError("Unauthorized", 401);
   const parsed = sessionSchema.safeParse(await req.json());
-  if (!parsed.success) return NextResponse.json({ error: "Invalid work session", details: parsed.error.flatten() }, { status: 400 });
+  if (!parsed.success) return jsonError("Invalid work session", 400, parsed.error.flatten());
   if (parsed.data.projectId) {
     const project = await prisma.project.findFirst({ where: { id: parsed.data.projectId, userId: session.user.id } });
-    if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    if (!project) return jsonError("Project not found", 404);
   }
   const item = await prisma.workSession.create({ data: { ...parsed.data, userId: session.user.id } });
   return NextResponse.json({ data: item }, { status: 201 });
-}
+});

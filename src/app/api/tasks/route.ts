@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth-server";
+import { jsonError, parsePagination, withRouteErrorHandling } from "@/lib/api";
+import { resolveCompletedAt } from "@/lib/transitions";
 
 const taskSchema = z.object({
   title: z.string().trim().min(1).max(180),
@@ -11,28 +13,41 @@ const taskSchema = z.object({
   projectId: z.string().min(1)
 });
 
-export async function GET(req: Request) {
+export const GET = withRouteErrorHandling(async (req: Request) => {
   const session = await requireSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const status = new URL(req.url).searchParams.get("status");
+  if (!session) return jsonError("Unauthorized", 401);
+  const searchParams = new URL(req.url).searchParams;
+  const status = searchParams.get("status");
+  const { limit, offset } = parsePagination(searchParams);
   const tasks = await prisma.task.findMany({
     where: {
       userId: session.user.id,
-      ...(status && ["TODO", "IN_PROGRESS", "DONE"].includes(status) ? { status: status as "TODO" | "IN_PROGRESS" | "DONE" } : {})
+      ...(status && ["TODO", "IN_PROGRESS", "DONE"].includes(status)
+        ? { status: status as "TODO" | "IN_PROGRESS" | "DONE" }
+        : {})
     },
     include: { project: true },
-    orderBy: [{ priority: "asc" }, { createdAt: "desc" }]
+    orderBy: [{ priority: "asc" }, { createdAt: "desc" }],
+    take: limit,
+    skip: offset
   });
-  return NextResponse.json({ data: tasks });
-}
+  return NextResponse.json({ data: tasks, meta: { limit, offset } });
+});
 
-export async function POST(req: Request) {
+export const POST = withRouteErrorHandling(async (req: Request) => {
   const session = await requireSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!session) return jsonError("Unauthorized", 401);
   const parsed = taskSchema.safeParse(await req.json());
-  if (!parsed.success) return NextResponse.json({ error: "Invalid task", details: parsed.error.flatten() }, { status: 400 });
+  if (!parsed.success) return jsonError("Invalid task", 400, parsed.error.flatten());
   const project = await prisma.project.findFirst({ where: { id: parsed.data.projectId, userId: session.user.id } });
-  if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
-  const task = await prisma.task.create({ data: { ...parsed.data, userId: session.user.id } });
+  if (!project) return jsonError("Project not found", 404);
+  const completedAt = resolveCompletedAt(parsed.data.status, null, new Date());
+  const task = await prisma.task.create({
+    data: {
+      ...parsed.data,
+      ...(completedAt ? { completedAt } : {}),
+      userId: session.user.id
+    }
+  });
   return NextResponse.json({ data: task }, { status: 201 });
-}
+});

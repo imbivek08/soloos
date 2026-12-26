@@ -10,7 +10,14 @@ export async function POST(req: Request) {
     const userId = authSession.user.id;
     const parsed = captureSchema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ error: "Invalid capture" }, { status: 400 });
-    const { text, kind } = parsed.data;
+    const { text, kind, projectId } = parsed.data;
+
+    // Validate an explicitly chosen project before creating any record.
+    let project: { id: string } | null = null;
+    if (projectId) {
+      project = await prisma.project.findFirst({ where: { id: projectId, userId } });
+      if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    }
 
     if (kind === "CONTENT_IDEA") {
       const item = await prisma.contentIdea.create({
@@ -20,10 +27,12 @@ export async function POST(req: Request) {
     }
 
     if (kind === "TASK") {
-      const project = await prisma.project.findFirst({ where: { userId }, orderBy: { updatedAt: "desc" } });
-      if (!project) return NextResponse.json({ error: "Create a project before capturing a task" }, { status: 409 });
+      const targetProject =
+        project ??
+        (await prisma.project.findFirst({ where: { userId }, orderBy: { updatedAt: "desc" } }));
+      if (!targetProject) return NextResponse.json({ error: "Create a project before capturing a task" }, { status: 409 });
       const item = await prisma.task.create({
-        data: { title: text.slice(0, 180), description: text, projectId: project.id, userId }
+        data: { title: text.slice(0, 180), description: text, projectId: targetProject.id, userId }
       });
       return NextResponse.json({ id: item.id, type: "task" }, { status: 201 });
     }
@@ -33,6 +42,7 @@ export async function POST(req: Request) {
         summary: text.slice(0, 180),
         details: kind === "WORK_NOTE" ? text : undefined,
         learnings: kind === "LEARNING" ? text : undefined,
+        ...(project ? { projectId: project.id } : {}),
         userId
       }
     });

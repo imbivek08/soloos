@@ -115,6 +115,40 @@ describe("API: POST /api/capture - success paths", () => {
     });
   });
 
+  it("uses an explicitly chosen project for a task capture", async () => {
+    mocks.projectFindFirst.mockResolvedValueOnce({ id: "proj_2", userId: "user_123" });
+
+    const res = await POST(postCapture({ text: "A task", kind: "TASK", projectId: "proj_2" }));
+    const data = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(data).toEqual({ id: "task_1", type: "task" });
+    expect(mocks.projectFindFirst).toHaveBeenCalledTimes(1);
+    expect(mocks.projectFindFirst).toHaveBeenCalledWith({
+      where: { id: "proj_2", userId: "user_123" },
+    });
+    expect(mocks.taskCreate).toHaveBeenCalledWith({
+      data: {
+        title: "A task",
+        description: "A task",
+        projectId: "proj_2",
+        userId: "user_123",
+      },
+    });
+  });
+
+  it("returns 404 when an optional projectId is not owned", async () => {
+    mocks.projectFindFirst.mockResolvedValueOnce(null);
+
+    const res = await POST(postCapture({ text: "A task", kind: "TASK", projectId: "proj_other" }));
+    const data = await res.json();
+
+    expect(res.status).toBe(404);
+    expect(data.error).toBe("Project not found");
+    expect(mocks.taskCreate).not.toHaveBeenCalled();
+    expect(mocks.workSessionCreate).not.toHaveBeenCalled();
+  });
+
   it("returns 409 for a task capture when no project exists", async () => {
     mocks.projectFindFirst.mockResolvedValue(null);
 
@@ -153,6 +187,47 @@ describe("API: POST /api/capture - success paths", () => {
         summary: "Learned about hooks",
         details: undefined,
         learnings: "Learned about hooks",
+        userId: "user_123",
+      },
+    });
+  });
+
+  it("attaches a work note to a chosen project after validating ownership", async () => {
+    mocks.projectFindFirst.mockResolvedValueOnce({ id: "proj_2", userId: "user_123" });
+
+    const res = await POST(postCapture({ text: "Work note with context", kind: "WORK_NOTE", projectId: "proj_2" }));
+    const data = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(data).toEqual({ id: "ws_1", type: "work-session" });
+    expect(mocks.projectFindFirst).toHaveBeenCalledWith({
+      where: { id: "proj_2", userId: "user_123" },
+    });
+    expect(mocks.workSessionCreate).toHaveBeenCalledWith({
+      data: {
+        summary: "Work note with context",
+        details: "Work note with context",
+        learnings: undefined,
+        projectId: "proj_2",
+        userId: "user_123",
+      },
+    });
+  });
+
+  it("attaches a learning to a chosen project after validating ownership", async () => {
+    mocks.projectFindFirst.mockResolvedValueOnce({ id: "proj_2", userId: "user_123" });
+
+    const res = await POST(postCapture({ text: "Learned something", kind: "LEARNING", projectId: "proj_2" }));
+    const data = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(data).toEqual({ id: "ws_1", type: "work-session" });
+    expect(mocks.workSessionCreate).toHaveBeenCalledWith({
+      data: {
+        summary: "Learned something",
+        details: undefined,
+        learnings: "Learned something",
+        projectId: "proj_2",
         userId: "user_123",
       },
     });

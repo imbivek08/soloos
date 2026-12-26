@@ -1,6 +1,8 @@
 # Roadmap
 
-## Phase 0 — Foundation (current)
+Current implemented baseline: Daily Driver + Focus & Flow milestones (Phase 1 slices below); remaining phases are design/roadmap only.
+
+## Phase 0 — Foundation (done)
 - Dashboard shell
 - Project/task/session/content data model
 - Quick capture endpoint
@@ -12,6 +14,7 @@
 - Content idea and pipeline management
 - Daily plan and end-of-day review
 - Seed/demo data and onboarding
+- Implemented Focus & Flow slice: focus timer → work session → linked idea, project-aware quick capture, journal search/project filter + local draft autosave, manual weekly review at `/review` with real completion/publish timestamps
 
 ## Phase 2 — Integrations
 - Notion OAuth and selected database mapping
@@ -35,4 +38,4 @@
 - Calendar integration
 - Export/publish adapters where supported
 - Content performance import
-- Weekly review and progress analytics
+- Weekly review and progress analytics (manual weekly review shipped in Focus & Flow; imported performance analytics remain future)

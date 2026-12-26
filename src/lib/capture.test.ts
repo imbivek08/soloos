@@ -39,4 +39,11 @@ describe("captureSchema", () => {
       expect(captureSchema.safeParse({ text, kind }).success).toBe(true);
     }
   });
+
+  it("accepts an optional trimmed projectId and rejects empty values", () => {
+    expect(captureSchema.safeParse({ text: "Task", kind: "TASK", projectId: "proj_1" }).success).toBe(true);
+    expect(captureSchema.safeParse({ text: "Task", kind: "TASK", projectId: "  " }).success).toBe(false);
+    expect(captureSchema.safeParse({ text: "Task", kind: "TASK", projectId: "" }).success).toBe(false);
+    expect(captureSchema.safeParse({ text: "Task", kind: "TASK", projectId: 123 }).success).toBe(false);
+  });
 });

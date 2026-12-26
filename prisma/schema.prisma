@@ -122,6 +122,7 @@ model Task {
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
+  completedAt DateTime?
 }
 
 model WorkSession {
@@ -149,6 +150,8 @@ model ContentIdea {
   status       ContentStatus @default(IDEA)
   draft        String?
   platform     String?
+  publishedUrl String?
+  publishedAt  DateTime?
   workSessionId String?
   workSession  WorkSession?  @relation(fields: [workSessionId], references: [id], onDelete: SetNull)
   userId       String
