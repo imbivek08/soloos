@@ -1,10 +1,35 @@
 # Planning the Next Feature Set
 
-## Status: Focus & Flow milestone implemented (2026-12-26)
+## Status: Life Areas & Daily Plan milestone implemented (2026-12-26)
+
+The "Life Areas & Daily Plan" milestone is implemented on top of Daily Driver + Focus & Flow. It organizes solo work across six life areas (Personal, Freelance, Learning, Content, Reading, Writing), adds a date-keyed daily plan and a learning pipeline, and provides a gentle guardrail so study never crowds out project momentum. No Notion, GitHub, AI, publishing-adapter, or CLI work was started.
+
+### Where SoloOS stands today (after Life Areas & Daily Plan)
+
+| Entity / surface | Additions in this milestone | UI / API surfaces |
+|---|---|---|
+| Project | `kind` enum `PERSONAL`/`FREELANCE` (default `PERSONAL`) and optional `clientName`; create/edit trim and validate both | projects create/edit forms, kind filter, cards show kind badge + client, search includes clientName; `GET`/`POST /api/projects`, `PATCH /api/projects/:id` |
+| WorkSession (journal) | `category` enum `BUILD`/`LEARNING`/`READING`/`WRITING`/`CONTENT` (default `BUILD`) | journal create/edit category select, category filter + search by category label, card badge; form draft saves category with `BUILD` default (unchanged default does not count as draft content); quick-capture `LEARNING` creates a `LEARNING`-category session, other captures default `BUILD` |
+| DailyPlanItem (new) | `title` (1–180), `area` enum six areas, `date` local `YYYY-MM-DD` calendar key, `status` `TODO`/`DONE`, nullable `completedAt` stamped entering `DONE`/cleared leaving, optional owned `projectId` (`SetNull` on project delete); indexes on `(userId, date)` and `(userId, status)` | `/plan` page: prev/today/next date navigation, all six areas, add/edit/toggle/delete blocks, optional project link, plan progress + project pulse; `GET /api/plan` supports `date`/`before`/`status` (strict validation; rejects conflicts/invalid values with 400), pagination, includes project `{id,name,kind}`, sorted date asc/createdAt asc; `POST /api/plan`; `PATCH`/`DELETE /api/plan/:planItemId` |
+| LearningItem (new) | `title` (1–180), optional `notes` (max 10000), `resourceUrl` (http/https, max 500), `nextAction` (max 500), `status` enum `PLANNED`/`LEARNING`/`PRACTICING`/`COMPLETED` (default `PLANNED`), nullable `completedAt` stamped entering `COMPLETED`/cleared leaving; index `(userId, status)` | `/plan` learning pipeline: add/edit/status/delete, safe resource links, next action, notes; `GET /api/learning` (status asc, updatedAt desc, pagination), `POST /api/learning`; `PATCH`/`DELETE /api/learning/:learningId` (nullable fields can be cleared) |
+| Study guardrail | `needsProjectBlock(areas)` in `src/lib/plan.ts`: true when `LEARNING` is planned without `PERSONAL`/`FREELANCE` | reminder banner on `/plan` and dashboard; advisory only — never blocks saving |
+| Dashboard | queries today's plan items via `localDateKey()` (full day, linked project kind) and up to 4 open learning items + open learning count | "Today's plan" panel with guardrail alert, "Learning in motion" panel, plan/learning pills in glance, project kind badges/client names |
+| Weekly review | adds plan items for `weekStartKey..todayKey`, completed learning (`completedAt >= weekStart`), open plan-today/open-learning counts, six-area plan progress, journal session counts by category | `/review`: "Plan blocks done" metric, life-area progress panel, "Learning this week" panel, open-loop links, session category badges |
+| Seed / tests | seed adds project kind/client + 6 today plan blocks covering all six areas + 4 learning items (1 completed), keeps idempotent skip when `SoloOS` exists; migration `20261226053010_life_areas_and_plan` | tests now **26 files / 221 tests**: plan date helpers + guardrail, area guards, plan/learning CRUD route suites, generic/plan/learning transition tests, extended project/journal/capture tests |
+
+### Explicit non-goals / limitations
+
+- No calendar view, drag-and-drop, recurring plan blocks, reminders, or automatic carry-over of unfinished blocks; learning items are not structurally linked to plan blocks (manual only).
+- `/plan` is a client screen: it fetches plan blocks for the selected local date and loads the first 100 learning/projects/sessions with no pagination controls; no charts/trend analytics beyond the weekly review breakdown.
+- Daily plan dates use local calendar date keys validated on the API; weekly review uses server local timezone; existing projects/sessions gain defaults (`PERSONAL`/`BUILD`) from the migration.
+- No Notion/GitHub/AI/publishing/CLI work; guardrail is advisory and never prevents saving or auto-publishes anything.
+- Existing demo workspaces skip new sample rows on re-seed if a `SoloOS` project already exists.
+
+## Previous milestone: Focus & Flow implemented (2026-12-26)
 
 The proposed "Focus & Flow" productivity milestone is implemented on top of the Daily Driver baseline. It adds a device-local focus timer, project-aware quick capture, journal search/filter and local draft autosave, and a weekly review page backed by accurate completion/publish timestamps. No Notion, GitHub, AI, publishing-adapter, or CLI work was started.
 
-### Where SoloOS stands today (after Focus & Flow)
+### Where SoloOS stood after Focus & Flow
 
 | Entity / surface | Additions in this milestone | UI surfaces |
 |---|---|---|
@@ -81,10 +106,10 @@ The "Daily Driver" milestone (complete Phase 1) had been implemented previously.
 | 4 | Seed data + onboarding checklist + search/filter | Done (live seed verified later against local PostgreSQL) |
 | 5 | CI/deploy hardening (migrations, envs, deploy gating) | Done (not executed on GitHub here) |
 
-## Next steps after Focus & Flow
+## Next steps after Life Areas & Daily Plan
 
-1. **Operational validation:** run migrations (`db:deploy`) and seed against staging PostgreSQL, add Vercel env vars, and manually verify deploy/migration flow on GitHub Actions (plus mobile/desktop accessibility QA).
-2. **Polish before integrations if needed:** UI pagination or server-side search/filter, component/DOM tests, E2E smoke tests, rate limiting, account-synced drafts/timer state, and richer weekly/trend analytics.
+1. **Operational validation:** run migrations (`db:deploy`, including `20261226053010_life_areas_and_plan`) and seed against staging PostgreSQL, add Vercel env vars, and manually verify deploy/migration flow on GitHub Actions (plus mobile/desktop accessibility QA for the 7-item mobile nav and `/plan`).
+2. **Polish before integrations if needed:** UI pagination or server-side search/filter, component/DOM tests, E2E smoke tests, rate limiting, account-synced drafts/timer state, daily-plan calendar/carry-over/reminders, and richer life-area weekly/trend analytics.
 3. **Phase 2 — Integrations (Notion/GitHub):** add `IntegrationConnection`/sync-audit models, encrypted token storage, and a user-triggered one-way import/export slice first; defer two-way sync until conflict policy, external IDs, and idempotent webhook handling are designed. `Project.repoUrl` is still only a stored URL.
 4. **Phase 3 — AI workflow:** provider adapter interface; pass only user-selected sessions; structured drafts with source links; human approval queue. Never auto-publish; keep approval and publishing separate.
 5. **Phase 4 — Builder CLI:** `solo capture`, `solo today`, `solo log`; requires secure device auth/token management first.

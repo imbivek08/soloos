@@ -3,6 +3,13 @@ import { hashPassword } from "better-auth/crypto";
 
 const prisma = new PrismaClient();
 
+function localDateKey(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 const demoEmail = (process.env.SEED_USER_EMAIL ?? "demo@soloos.dev").trim().toLowerCase();
 const demoPassword = process.env.SEED_USER_PASSWORD ?? "soloos-demo-password";
 const demoName = process.env.SEED_USER_NAME ?? "Demo Builder";
@@ -55,6 +62,7 @@ async function seedWorkspace(user) {
       name: "SoloOS",
       description: "A calm workspace for building in public: projects, work sessions, and content in one place.",
       repoUrl: "https://github.com/example/soloos",
+      kind: "PERSONAL",
       status: "ACTIVE",
       userId: user.id
     }
@@ -65,6 +73,8 @@ async function seedWorkspace(user) {
       name: "Portfolio refresh",
       description: "Turn shipped projects into short, concrete case studies.",
       repoUrl: "https://github.com/example/portfolio",
+      kind: "FREELANCE",
+      clientName: "Northwind Studio",
       status: "ACTIVE",
       userId: user.id
     }
@@ -123,6 +133,7 @@ async function seedWorkspace(user) {
         "Added editing for projects, tasks, journal entries, and content ideas, then wired journal sessions into the content pipeline.",
       learnings: "The fastest content ideas come from real fixes and decisions, not brainstorming sessions.",
       blockers: "Need a sharper opening hook before recording.",
+      category: "BUILD",
       durationMin: 45,
       startedAt: new Date(),
       projectId: soloos.id,
@@ -167,6 +178,94 @@ async function seedWorkspace(user) {
     ]
   });
 
+  const today = localDateKey();
+  await prisma.dailyPlanItem.createMany({
+    data: [
+      {
+        title: "Outline the next SoloOS milestone",
+        area: "PERSONAL",
+        date: today,
+        status: "TODO",
+        projectId: soloos.id,
+        userId: user.id
+      },
+      {
+        title: "Polish the case study layout",
+        area: "FREELANCE",
+        date: today,
+        status: "DONE",
+        completedAt: new Date(),
+        projectId: portfolio.id,
+        userId: user.id
+      },
+      {
+        title: "Practice nested Prisma writes",
+        area: "LEARNING",
+        date: today,
+        status: "TODO",
+        userId: user.id
+      },
+      {
+        title: "Read one chapter of Shape Up",
+        area: "READING",
+        date: today,
+        status: "TODO",
+        userId: user.id
+      },
+      {
+        title: "Write a short reflection on solo work",
+        area: "WRITING",
+        date: today,
+        status: "TODO",
+        userId: user.id
+      },
+      {
+        title: "Draft the weekly build log",
+        area: "CONTENT",
+        date: today,
+        status: "TODO",
+        userId: user.id
+      }
+    ]
+  });
+
+  await prisma.learningItem.createMany({
+    data: [
+      {
+        title: "Prisma nested writes",
+        notes: "Connect plan blocks to projects without extra queries.",
+        resourceUrl: "https://www.prisma.io/docs",
+        nextAction: "Refactor plan item creation with a nested connect",
+        status: "LEARNING",
+        userId: user.id
+      },
+      {
+        title: "Postgres index basics",
+        notes: "Keep date-filtered plan queries fast as history grows.",
+        resourceUrl: "https://www.postgresql.org/docs/current/indexes.html",
+        nextAction: "Check the query plan for plan items by date",
+        status: "PRACTICING",
+        userId: user.id
+      },
+      {
+        title: "Writing small changelogs",
+        notes: "Short, concrete notes make weekly review easier.",
+        resourceUrl: "https://keepachangelog.com/en/1.1.0/",
+        nextAction: "Add a changelog section to the next work session",
+        status: "PLANNED",
+        userId: user.id
+      },
+      {
+        title: "React composition patterns",
+        notes: "Keep client forms small and reusable.",
+        nextAction: "Extract shared form fields from the plan page",
+        status: "COMPLETED",
+        completedAt: new Date(),
+        userId: user.id
+      }
+    ]
+  });
+
   return true;
 }
 
@@ -177,7 +276,9 @@ async function main() {
   console.log(`Demo user: ${user.email}${created ? " (created)" : " (existing)"}`);
   if (created) console.log(`Demo password: ${demoPassword}`);
   if (seeded) {
-    console.log("Seeded 2 projects, 5 tasks, 1 work session, and 3 content ideas (1 published).");
+    console.log(
+      "Seeded 2 projects (personal + freelance), 5 tasks, 1 work session, 3 content ideas (1 published), 6 plan blocks, and 4 learning items (1 completed)."
+    );
   }
 }
 

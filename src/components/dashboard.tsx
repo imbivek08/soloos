@@ -1,11 +1,59 @@
 import Link from "next/link";
-import { Activity, ArrowRight, ArrowUpRight, BookOpen, CalendarCheck, CheckCircle2, Clapperboard, Code2, Sparkles, Target } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  Briefcase,
+  CalendarCheck,
+  Check,
+  CheckCircle2,
+  Clapperboard,
+  Code2,
+  GraduationCap,
+  ListChecks,
+  PenLine,
+  Sparkles,
+  Target,
+  User
+} from "lucide-react";
 import { LocalWeatherCard } from "@/components/local-weather-card";
+import {
+  LEARNING_STATUS_META,
+  PLAN_AREA_META,
+  PROJECT_KIND_META,
+  type LearningStatus,
+  type PlanArea,
+  type ProjectKind
+} from "@/lib/areas";
+import { needsProjectBlock } from "@/lib/plan";
 
-type Project = { id: string; name: string; description?: string | null; status: string; taskCount: number };
+type Project = {
+  id: string;
+  name: string;
+  description?: string | null;
+  status: string;
+  kind: ProjectKind;
+  clientName?: string | null;
+  taskCount: number;
+};
 type Task = { id: string; title: string; status: string; priority: number; project: string };
 type Session = { id: string; summary: string; project: string; date: string };
 type Idea = { id: string; title: string; format: string; status: string };
+type PlanItem = {
+  id: string;
+  title: string;
+  area: PlanArea;
+  status: "TODO" | "DONE";
+  project?: { id: string; name: string; kind: ProjectKind } | null;
+};
+type OpenLearning = {
+  id: string;
+  title: string;
+  status: LearningStatus;
+  nextAction?: string | null;
+};
 type DashboardStats = {
   projects: number;
   openTasks: number;
@@ -14,6 +62,37 @@ type DashboardStats = {
   contentIdeas: number;
 };
 type TodaySummary = { sessions: number; tasksDone: number; ideas: number };
+
+const areaTone: Record<PlanArea, string> = {
+  PERSONAL: "border-sky-400/20 bg-sky-400/10 text-sky-300",
+  FREELANCE: "border-amber-400/20 bg-amber-400/10 text-amber-300",
+  LEARNING: "border-violet-400/20 bg-violet-400/10 text-violet-300",
+  CONTENT: "border-fuchsia-400/20 bg-fuchsia-400/10 text-fuchsia-300",
+  READING: "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
+  WRITING: "border-indigo-400/20 bg-indigo-400/10 text-indigo-300"
+};
+
+const kindTone: Record<ProjectKind, string> = {
+  PERSONAL: "border-sky-400/20 bg-sky-400/10 text-sky-300",
+  FREELANCE: "border-amber-400/20 bg-amber-400/10 text-amber-300"
+};
+
+function AreaIcon({ area, size = 11 }: { area: PlanArea; size?: number }) {
+  switch (area) {
+    case "PERSONAL":
+      return <User size={size} />;
+    case "FREELANCE":
+      return <Briefcase size={size} />;
+    case "LEARNING":
+      return <GraduationCap size={size} />;
+    case "CONTENT":
+      return <Clapperboard size={size} />;
+    case "READING":
+      return <BookOpen size={size} />;
+    case "WRITING":
+      return <PenLine size={size} />;
+  }
+}
 
 function labelize(value: string) {
   return value
@@ -35,6 +114,9 @@ export function Dashboard({
   tasks,
   sessions,
   ideas,
+  planItems,
+  openLearning,
+  learningOpenCount,
   stats,
   today
 }: {
@@ -43,11 +125,19 @@ export function Dashboard({
   tasks: Task[];
   sessions: Session[];
   ideas: Idea[];
+  planItems: PlanItem[];
+  openLearning: OpenLearning[];
+  learningOpenCount: number;
   stats: DashboardStats;
   today: TodaySummary;
 }) {
   const firstName = name.trim().split(/\s+/)[0] || "builder";
   const todayLabel = new Intl.DateTimeFormat("en", { weekday: "long", month: "long", day: "numeric" }).format(new Date());
+  const sortedPlanItems = [...planItems].sort(
+    (first, second) => Number(first.status === "DONE") - Number(second.status === "DONE")
+  );
+  const donePlanCount = planItems.filter(item => item.status === "DONE").length;
+  const projectBlockNeeded = needsProjectBlock(planItems.map(item => item.area));
   const onboardingSteps = [
     {
       href: "/projects",
@@ -166,6 +256,18 @@ export function Dashboard({
             <Clapperboard size={13} /> {today.ideas} {today.ideas === 1 ? "idea" : "ideas"} added
           </span>
           <Link
+            href="/plan"
+            className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/20 bg-violet-500/10 px-3 py-1.5 text-violet-200 transition-colors hover:border-violet-400/40 hover:bg-violet-500/15"
+          >
+            <ListChecks size={13} /> {donePlanCount}/{planItems.length} plan blocks done
+          </Link>
+          <Link
+            href="/plan"
+            className="inline-flex items-center gap-1.5 rounded-full border border-fuchsia-400/20 bg-fuchsia-500/10 px-3 py-1.5 text-fuchsia-200 transition-colors hover:border-fuchsia-400/40 hover:bg-fuchsia-500/15"
+          >
+            <GraduationCap size={13} /> {learningOpenCount} learning open
+          </Link>
+          <Link
             href="/review"
             className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/25 bg-violet-500/10 px-3 py-1.5 text-violet-200 transition-colors hover:border-violet-400/45 hover:bg-violet-500/15"
           >
@@ -177,10 +279,87 @@ export function Dashboard({
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,.9fr)]">
         <div className="space-y-5">
           <Panel
+            title="Today's plan"
+            subtitle="A block for every area that matters"
+            action={{ href: "/plan", label: "Open plan" }}
+            delay={100}
+          >
+            {projectBlockNeeded && (
+              <div
+                role="status"
+                className="mb-3 flex items-start gap-2.5 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-3.5 py-3"
+              >
+                <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-300" />
+                <div>
+                  <p className="text-xs font-medium text-amber-100">Keep a project block today</p>
+                  <p className="mt-0.5 text-[11px] leading-5 text-amber-200/70">
+                    You planned learning without a personal or freelance project block. A small
+                    build step keeps your own projects moving while you study.
+                  </p>
+                </div>
+              </div>
+            )}
+            {sortedPlanItems.length ? (
+              <div className="space-y-1">
+                {sortedPlanItems.map(item => {
+                  const done = item.status === "DONE";
+                  return (
+                    <Link
+                      key={item.id}
+                      href="/plan"
+                      className="flex items-start gap-3 rounded-xl border border-transparent px-3 py-2.5 transition-colors hover:border-white/[0.06] hover:bg-white/[0.025]"
+                    >
+                      <span
+                        className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border ${
+                          done
+                            ? "border-emerald-400/40 bg-emerald-400/15 text-emerald-300"
+                            : "border-white/15 text-transparent"
+                        }`}
+                      >
+                        <Check size={11} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className={`break-words text-sm font-medium ${
+                            done ? "text-slate-500 line-through" : "text-slate-100"
+                          }`}
+                        >
+                          {item.title}
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${areaTone[item.area]}`}
+                          >
+                            <AreaIcon area={item.area} size={10} />
+                            {PLAN_AREA_META[item.area].shortLabel}
+                          </span>
+                          {item.project && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-sky-400/10 px-2 py-0.5 text-[10px] text-sky-300">
+                              {item.project.kind === "FREELANCE" ? (
+                                <Briefcase size={10} />
+                              ) : (
+                                <User size={10} />
+                              )}
+                              {item.project.name}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      {done && <span className="shrink-0 text-[10px] text-emerald-300/80">Done</span>}
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : (
+              <Empty text="Nothing planned for today yet. Add a small project block and a learning block in your daily plan." />
+            )}
+          </Panel>
+
+          <Panel
             title="Today's focus"
             subtitle="A short list beats a perfect plan"
             action={{ href: "/tasks", label: "Manage tasks" }}
-            delay={120}
+            delay={130}
           >
             {tasks.length ? (
               <div className="space-y-1">
@@ -228,8 +407,14 @@ export function Dashboard({
                     className="solo-card block rounded-xl border border-white/[0.07] bg-white/[0.025] p-4"
                   >
                     <div className="mb-5 flex items-center justify-between gap-3">
-                      <div className="grid h-9 w-9 place-items-center rounded-xl bg-sky-400/10 text-sky-300">
-                        <Code2 size={17} />
+                      <div
+                        className={`grid h-9 w-9 place-items-center rounded-xl ${
+                          project.kind === "FREELANCE"
+                            ? "bg-amber-400/10 text-amber-300"
+                            : "bg-sky-400/10 text-sky-300"
+                        }`}
+                      >
+                        {project.kind === "FREELANCE" ? <Briefcase size={17} /> : <Code2 size={17} />}
                       </div>
                       <span
                         className={`rounded-full border px-2.5 py-1 text-[10px] font-medium ${
@@ -242,8 +427,19 @@ export function Dashboard({
                       </span>
                     </div>
                     <div className="truncate text-sm font-medium text-slate-100">{project.name}</div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${kindTone[project.kind]}`}
+                      >
+                        {project.kind === "FREELANCE" ? <Briefcase size={10} /> : <User size={10} />}
+                        {PROJECT_KIND_META[project.kind].label}
+                      </span>
+                      {project.clientName && (
+                        <span className="truncate text-[10px] text-slate-500">{project.clientName}</span>
+                      )}
+                    </div>
                     {project.description && (
-                      <p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">{project.description}</p>
+                      <p className="mt-2 line-clamp-2 text-xs leading-5 text-slate-500">{project.description}</p>
                     )}
                     <div className="mt-3 text-[11px] text-slate-500">{project.taskCount} tasks tracked</div>
                   </Link>
@@ -291,7 +487,47 @@ export function Dashboard({
             )}
           </Panel>
 
-          <Panel title="Recent work" subtitle="What moved forward lately" action={{ href: "/journal", label: "Open journal" }} delay={200}>
+          <Panel
+            title="Learning in motion"
+            subtitle={
+              learningOpenCount > 0
+                ? `${learningOpenCount} open ${learningOpenCount === 1 ? "item" : "items"} next to your builds`
+                : "Keep study tied to real work"
+            }
+            action={{ href: "/plan", label: "Manage learning" }}
+            delay={185}
+          >
+            {openLearning.length ? (
+              <div className="space-y-1">
+                {openLearning.map(item => (
+                  <Link
+                    key={item.id}
+                    href="/plan"
+                    className="group -mx-2 flex items-start gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-white/[0.03]"
+                  >
+                    <div className="mt-0.5 rounded-xl bg-violet-400/10 p-2 text-violet-300">
+                      <GraduationCap size={15} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm text-slate-100">{item.title}</div>
+                      <div className="mt-1 text-[11px] text-slate-500">
+                        {LEARNING_STATUS_META[item.status].label}
+                        {item.nextAction ? ` · Next: ${item.nextAction}` : ""}
+                      </div>
+                    </div>
+                    <ArrowUpRight
+                      size={14}
+                      className="mt-1 shrink-0 text-slate-600 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                    />
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <Empty text="Add a topic you want to learn and one small next action so studying supports your projects." />
+            )}
+          </Panel>
+
+          <Panel title="Recent work" subtitle="What moved forward lately" action={{ href: "/journal", label: "Open journal" }} delay={215}>
             {sessions.length ? (
               <div className="space-y-4">
                 {sessions.map(session => (

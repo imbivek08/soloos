@@ -22,6 +22,11 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Modal } from "@/components/modal";
 import { Toast, useToast } from "@/components/toast";
 import { clearDraft, hasDraftContent, JOURNAL_DRAFT_KEY, readDraft, saveDraft } from "@/lib/drafts";
+import {
+  JOURNAL_CATEGORIES,
+  JOURNAL_CATEGORY_META,
+  type JournalCategory
+} from "@/lib/areas";
 
 type Project = { id: string; name: string };
 type Session = {
@@ -30,9 +35,18 @@ type Session = {
   details?: string | null;
   learnings?: string | null;
   blockers?: string | null;
+  category: JournalCategory;
   startedAt: string;
   durationMin?: number | null;
   project?: Project | null;
+};
+
+const categoryTone: Record<JournalCategory, string> = {
+  BUILD: "border-sky-400/20 bg-sky-400/10 text-sky-300",
+  LEARNING: "border-violet-400/20 bg-violet-400/10 text-violet-300",
+  READING: "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
+  WRITING: "border-indigo-400/20 bg-indigo-400/10 text-indigo-300",
+  CONTENT: "border-fuchsia-400/20 bg-fuchsia-400/10 text-fuchsia-300"
 };
 
 function formatDate(value: string) {
@@ -54,6 +68,17 @@ type JournalDraft = {
   details: string;
   learnings: string;
   blockers: string;
+  category: string;
+  duration: string;
+  projectId: string;
+};
+
+type EditSessionForm = {
+  summary: string;
+  details: string;
+  learnings: string;
+  blockers: string;
+  category: JournalCategory;
   duration: string;
   projectId: string;
 };
@@ -63,6 +88,7 @@ const journalDraftFields = [
   "details",
   "learnings",
   "blockers",
+  "category",
   "duration",
   "projectId"
 ] as const satisfies readonly (keyof JournalDraft)[];
@@ -72,6 +98,7 @@ const journalDraftDefaults: Record<string, string> = {
   details: "",
   learnings: "",
   blockers: "",
+  category: "BUILD",
   duration: "",
   projectId: ""
 };
@@ -83,6 +110,7 @@ export default function JournalPage() {
   const [details, setDetails] = useState("");
   const [learnings, setLearnings] = useState("");
   const [blockers, setBlockers] = useState("");
+  const [category, setCategory] = useState<JournalCategory>("BUILD");
   const [duration, setDuration] = useState("");
   const [projectId, setProjectId] = useState("");
   const [error, setError] = useState("");
@@ -91,15 +119,17 @@ export default function JournalPage() {
   const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [query, setQuery] = useState("");
   const [projectFilter, setProjectFilter] = useState("ALL");
+  const [categoryFilter, setCategoryFilter] = useState<"ALL" | JournalCategory>("ALL");
   const [draftHydrated, setDraftHydrated] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
 
   const [editingSession, setEditingSession] = useState<Session | null>(null);
-  const [editForm, setEditForm] = useState({
+  const [editForm, setEditForm] = useState<EditSessionForm>({
     summary: "",
     details: "",
     learnings: "",
     blockers: "",
+    category: "BUILD",
     duration: "",
     projectId: ""
   });
@@ -150,6 +180,13 @@ export default function JournalPage() {
       if (saved.details !== undefined) setDetails(saved.details);
       if (saved.learnings !== undefined) setLearnings(saved.learnings);
       if (saved.blockers !== undefined) setBlockers(saved.blockers);
+      if (saved.category !== undefined) {
+        setCategory(
+          JOURNAL_CATEGORIES.includes(saved.category as JournalCategory)
+            ? (saved.category as JournalCategory)
+            : "BUILD"
+        );
+      }
       if (saved.duration !== undefined) setDuration(saved.duration);
       if (saved.projectId !== undefined) setProjectId(saved.projectId);
       setDraftRestored(true);
@@ -164,6 +201,7 @@ export default function JournalPage() {
       details,
       learnings,
       blockers,
+      category,
       duration,
       projectId
     };
@@ -172,7 +210,7 @@ export default function JournalPage() {
       return;
     }
     saveDraft(JOURNAL_DRAFT_KEY, values);
-  }, [draftHydrated, summary, details, learnings, blockers, duration, projectId]);
+  }, [draftHydrated, summary, details, learnings, blockers, category, duration, projectId]);
 
   useEffect(() => {
     if (!projectsLoaded || !projectId) return;
@@ -193,6 +231,7 @@ export default function JournalPage() {
           details: details.trim() || undefined,
           learnings: learnings.trim() || undefined,
           blockers: blockers.trim() || undefined,
+          category,
           durationMin: durationValue > 0 ? durationValue : undefined,
           projectId: projectId || undefined
         })
@@ -207,6 +246,7 @@ export default function JournalPage() {
       setDetails("");
       setLearnings("");
       setBlockers("");
+      setCategory("BUILD");
       setDuration("");
       setProjectId("");
       setDraftRestored(false);
@@ -243,6 +283,7 @@ export default function JournalPage() {
       details: session.details ?? "",
       learnings: session.learnings ?? "",
       blockers: session.blockers ?? "",
+      category: session.category,
       duration: session.durationMin ? String(session.durationMin) : "",
       projectId: session.project?.id ?? ""
     });
@@ -264,6 +305,7 @@ export default function JournalPage() {
           details: editForm.details.trim() || null,
           learnings: editForm.learnings.trim() || null,
           blockers: editForm.blockers.trim() || null,
+          category: editForm.category,
           durationMin: durationValue > 0 ? durationValue : null,
           projectId: editForm.projectId || null
         })
@@ -289,6 +331,7 @@ export default function JournalPage() {
     setDetails("");
     setLearnings("");
     setBlockers("");
+    setCategory("BUILD");
     setDuration("");
     setProjectId("");
     setDraftRestored(false);
@@ -334,15 +377,23 @@ export default function JournalPage() {
   }
 
   const needle = query.trim().toLowerCase();
-  const filtersActive = needle.length > 0 || projectFilter !== "ALL";
+  const filtersActive = needle.length > 0 || projectFilter !== "ALL" || categoryFilter !== "ALL";
   const visibleSessions = sessions.filter(session => {
     const matchesProject = projectFilter === "ALL" || session.project?.id === projectFilter;
+    const matchesCategory = categoryFilter === "ALL" || session.category === categoryFilter;
     const matchesQuery =
       !needle ||
-      [session.summary, session.details, session.learnings, session.blockers, session.project?.name]
+      [
+        session.summary,
+        session.details,
+        session.learnings,
+        session.blockers,
+        session.project?.name,
+        JOURNAL_CATEGORY_META[session.category]?.label
+      ]
         .filter((value): value is string => Boolean(value))
         .some(value => value.toLowerCase().includes(needle));
-    return matchesProject && matchesQuery;
+    return matchesProject && matchesCategory && matchesQuery;
   });
 
   return (
@@ -420,19 +471,21 @@ export default function JournalPage() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block text-xs font-medium text-slate-400">
-                  Project <span className="font-normal text-slate-600">optional</span>
+                  Life area
                   <select
-                    value={projectId}
-                    onChange={event => setProjectId(event.target.value)}
+                    value={category}
+                    onChange={event => setCategory(event.target.value as JournalCategory)}
                     className="mt-2 w-full rounded-xl border border-white/10 bg-[#080b12] px-3 py-2.5 text-sm text-slate-200 outline-none transition-colors focus:border-violet-400/60"
                   >
-                    <option value="">No project</option>
-                    {projects.map(project => (
-                      <option key={project.id} value={project.id}>
-                        {project.name}
+                    {JOURNAL_CATEGORIES.map(value => (
+                      <option key={value} value={value}>
+                        {JOURNAL_CATEGORY_META[value].label}
                       </option>
                     ))}
                   </select>
+                  <span className="mt-1.5 block text-[11px] font-normal text-slate-600">
+                    {JOURNAL_CATEGORY_META[category].hint}
+                  </span>
                 </label>
                 <label className="block text-xs font-medium text-slate-400">
                   Duration (min) <span className="font-normal text-slate-600">optional</span>
@@ -447,6 +500,22 @@ export default function JournalPage() {
                   />
                 </label>
               </div>
+
+              <label className="block text-xs font-medium text-slate-400">
+                Project <span className="font-normal text-slate-600">optional</span>
+                <select
+                  value={projectId}
+                  onChange={event => setProjectId(event.target.value)}
+                  className="mt-2 w-full rounded-xl border border-white/10 bg-[#080b12] px-3 py-2.5 text-sm text-slate-200 outline-none transition-colors focus:border-violet-400/60"
+                >
+                  <option value="">No project</option>
+                  {projects.map(project => (
+                    <option key={project.id} value={project.id}>
+                      {project.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block text-xs font-medium text-slate-400">
@@ -501,8 +570,8 @@ export default function JournalPage() {
             </div>
 
             {!loading && sessions.length > 0 && (
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <label className="relative block flex-1">
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                <label className="relative block min-w-0 flex-1 basis-56">
                   <span className="sr-only">Search journal</span>
                   <Search
                     size={13}
@@ -514,6 +583,24 @@ export default function JournalPage() {
                     placeholder="Search sessions, details, learnings..."
                     className="w-full rounded-xl border border-white/10 bg-[#080b12] py-2 pl-8 pr-3 text-xs text-slate-100 outline-none transition-colors placeholder:text-slate-600 focus:border-violet-400/60"
                   />
+                </label>
+                <label className="flex items-center gap-2 text-xs text-slate-500">
+                  Area
+                  <select
+                    value={categoryFilter}
+                    onChange={event =>
+                      setCategoryFilter(event.target.value as "ALL" | JournalCategory)
+                    }
+                    aria-label="Filter journal by area"
+                    className="rounded-xl border border-white/10 bg-[#080b12] px-3 py-2 text-xs text-slate-200 outline-none transition-colors focus:border-violet-400/60"
+                  >
+                    <option value="ALL">All areas</option>
+                    {JOURNAL_CATEGORIES.map(value => (
+                      <option key={value} value={value}>
+                        {JOURNAL_CATEGORY_META[value].label}
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 {projects.length > 1 && (
                   <label className="flex items-center gap-2 text-xs text-slate-500">
@@ -548,6 +635,13 @@ export default function JournalPage() {
                       <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                         <span className="inline-flex items-center gap-1.5">
                           <CalendarDays size={12} /> {formatDate(session.startedAt)}
+                        </span>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                            categoryTone[session.category]
+                          }`}
+                        >
+                          {JOURNAL_CATEGORY_META[session.category].label}
                         </span>
                         {session.project && (
                           <span className="rounded-full bg-sky-400/10 px-2 py-0.5 text-sky-300">{session.project.name}</span>
@@ -628,6 +722,7 @@ export default function JournalPage() {
                     onClick={() => {
                       setQuery("");
                       setProjectFilter("ALL");
+                      setCategoryFilter("ALL");
                     }}
                     className="mt-4 rounded-xl border border-white/10 px-3 py-2 text-xs text-slate-300 transition-colors hover:bg-white/[0.05]"
                   >
@@ -680,16 +775,20 @@ export default function JournalPage() {
             </label>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block text-xs font-medium text-slate-400">
-                Project
+                Life area
                 <select
-                  value={editForm.projectId}
-                  onChange={event => setEditForm(current => ({ ...current, projectId: event.target.value }))}
+                  value={editForm.category}
+                  onChange={event =>
+                    setEditForm(current => ({
+                      ...current,
+                      category: event.target.value as JournalCategory
+                    }))
+                  }
                   className="mt-2 w-full rounded-xl border border-white/10 bg-[#080b12] px-3 py-2.5 text-sm text-slate-200 outline-none transition-colors focus:border-violet-400/60"
                 >
-                  <option value="">No project</option>
-                  {projects.map(project => (
-                    <option key={project.id} value={project.id}>
-                      {project.name}
+                  {JOURNAL_CATEGORIES.map(value => (
+                    <option key={value} value={value}>
+                      {JOURNAL_CATEGORY_META[value].label}
                     </option>
                   ))}
                 </select>
@@ -706,6 +805,21 @@ export default function JournalPage() {
                 />
               </label>
             </div>
+            <label className="block text-xs font-medium text-slate-400">
+              Project
+              <select
+                value={editForm.projectId}
+                onChange={event => setEditForm(current => ({ ...current, projectId: event.target.value }))}
+                className="mt-2 w-full rounded-xl border border-white/10 bg-[#080b12] px-3 py-2.5 text-sm text-slate-200 outline-none transition-colors focus:border-violet-400/60"
+              >
+                <option value="">No project</option>
+                {projects.map(project => (
+                  <option key={project.id} value={project.id}>
+                    {project.name}
+                  </option>
+                ))}
+              </select>
+            </label>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block text-xs font-medium text-slate-400">
                 Learnings

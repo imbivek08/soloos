@@ -3,11 +3,14 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth-server";
 import { jsonError, withRouteErrorHandling } from "@/lib/api";
+import { PROJECT_KINDS } from "@/lib/areas";
 
 const updateProject = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   description: z.string().trim().max(5000).nullable().optional(),
   repoUrl: z.string().url().max(2048).nullable().optional(),
+  kind: z.enum(PROJECT_KINDS).optional(),
+  clientName: z.string().trim().min(1).max(120).nullable().optional(),
   status: z.enum(["ACTIVE", "ARCHIVED"]).optional()
 });
 

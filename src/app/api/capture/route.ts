@@ -42,6 +42,7 @@ export async function POST(req: Request) {
         summary: text.slice(0, 180),
         details: kind === "WORK_NOTE" ? text : undefined,
         learnings: kind === "LEARNING" ? text : undefined,
+        category: kind === "LEARNING" ? "LEARNING" : "BUILD",
         ...(project ? { projectId: project.id } : {}),
         userId
       }

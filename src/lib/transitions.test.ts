@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { resolveCompletedAt, resolvePublishedAt } from "./transitions";
+import {
+  resolveCompletedAt,
+  resolveLearningCompletedAt,
+  resolvePlanCompletedAt,
+  resolvePublishedAt
+} from "./transitions";
 
 const NOW = new Date("2026-12-26T10:00:00.000Z");
 
@@ -56,5 +61,32 @@ describe("resolvePublishedAt", () => {
 
   it("does not add a clear when content was never published", () => {
     expect(resolvePublishedAt("DRAFT", { status: "IDEA", publishedAt: null }, NOW)).toBeUndefined();
+  });
+});
+
+describe("resolvePlanCompletedAt", () => {
+  it("stamps when a plan item moves to DONE and leaves omitted status untouched", () => {
+    expect(resolvePlanCompletedAt("DONE", { status: "TODO", completedAt: null }, NOW)).toBe(NOW);
+    expect(resolvePlanCompletedAt(undefined, { status: "DONE", completedAt: NOW }, NOW)).toBeUndefined();
+  });
+
+  it("preserves existing completion and clears when reopening", () => {
+    const earlier = new Date("2026-12-20T08:00:00.000Z");
+    expect(resolvePlanCompletedAt("DONE", { status: "DONE", completedAt: earlier }, NOW)).toBeUndefined();
+    expect(resolvePlanCompletedAt("TODO", { status: "DONE", completedAt: earlier }, NOW)).toBeNull();
+    expect(resolvePlanCompletedAt("TODO", { status: "TODO", completedAt: null }, NOW)).toBeUndefined();
+  });
+});
+
+describe("resolveLearningCompletedAt", () => {
+  it("stamps when a learning item is completed and clears when reopened", () => {
+    const earlier = new Date("2026-12-20T08:00:00.000Z");
+    expect(resolveLearningCompletedAt("COMPLETED", { status: "PRACTICING", completedAt: null }, NOW)).toBe(NOW);
+    expect(
+      resolveLearningCompletedAt("COMPLETED", { status: "COMPLETED", completedAt: earlier }, NOW)
+    ).toBeUndefined();
+    expect(resolveLearningCompletedAt("LEARNING", { status: "COMPLETED", completedAt: earlier }, NOW)).toBeNull();
+    expect(resolveLearningCompletedAt(undefined, { status: "COMPLETED", completedAt: earlier }, NOW)).toBeUndefined();
+    expect(resolveLearningCompletedAt("LEARNING", { status: "PLANNED", completedAt: null }, NOW)).toBeUndefined();
   });
 });

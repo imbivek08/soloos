@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import {
   BookOpen,
   CalendarCheck,
+  CalendarRange,
   CheckSquare,
   Clapperboard,
   Command,
@@ -48,6 +49,7 @@ function pickDefaultProjectId(projects: ProjectOption[], preferred: string | nul
 
 const navigation = [
   { href: "/", label: "Overview", shortLabel: "Home", icon: LayoutDashboard },
+  { href: "/plan", label: "Daily plan", shortLabel: "Plan", icon: CalendarRange },
   { href: "/projects", label: "Projects", shortLabel: "Projects", icon: FolderKanban },
   { href: "/tasks", label: "Tasks", shortLabel: "Tasks", icon: ListTodo },
   { href: "/journal", label: "Dev journal", shortLabel: "Journal", icon: BookOpen },
@@ -59,7 +61,7 @@ const captureKinds = [
   { value: "WORK_NOTE", label: "Work note", hint: "Progress, context or a quick log", icon: MessageSquare },
   { value: "CONTENT_IDEA", label: "Content idea", hint: "Something worth sharing later", icon: Lightbulb },
   { value: "TASK", label: "Task", hint: "A next step for your latest project", icon: CheckSquare },
-  { value: "LEARNING", label: "Learning", hint: "A fix, insight or lesson learned", icon: GraduationCap }
+  { value: "LEARNING", label: "Learning note", hint: "A lesson learned for your journal", icon: GraduationCap }
 ] as const;
 
 type CaptureKind = (typeof captureKinds)[number]["value"];
@@ -217,8 +219,8 @@ export function AppShell({ children, user, onCaptured }: AppShellProps) {
               : "Task captured."
             : kind === "LEARNING"
               ? selectedProject
-                ? `Learning saved to ${selectedProject.name}.`
-                : "Learning saved to your journal."
+                ? `Learning note saved to ${selectedProject.name}.`
+                : "Learning note saved to your journal."
               : selectedProject
                 ? `Work note saved to ${selectedProject.name}.`
                 : "Work note saved to your journal.";
@@ -346,7 +348,7 @@ export function AppShell({ children, user, onCaptured }: AppShellProps) {
         aria-label="Primary mobile"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.07] bg-[#0a0d15]/95 px-2 pb-2 pt-1.5 backdrop-blur-xl lg:hidden"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-6">
+        <div className="mx-auto grid max-w-lg grid-cols-7">
           {navigation.map(item => {
             const active = item.href === "/" ? pathname === "/" : pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon;
@@ -355,7 +357,7 @@ export function AppShell({ children, user, onCaptured }: AppShellProps) {
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-[10px] transition-colors ${
+                className={`flex flex-col items-center gap-1 rounded-xl px-0.5 py-1.5 text-[9px] transition-colors sm:text-[10px] ${
                   active ? "bg-violet-500/10 text-violet-200" : "text-slate-500 hover:text-slate-300"
                 }`}
               >
