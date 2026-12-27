@@ -47,8 +47,10 @@ soloos/
 │       │   └── migration.sql     # Task.completedAt, ContentIdea.publishedAt/publishedUrl
 │       ├── 20261226000001_backfill_content_timestamps/
 │       │   └── migration.sql     # Backfill timestamps from updatedAt for existing DONE/PUBLISHED rows
-│       └── 20261226053010_life_areas_and_plan/
-│           └── migration.sql     # Project kind/clientName, journal category, DailyPlanItem, LearningItem
+│       ├── 20261226053010_life_areas_and_plan/
+│       │   └── migration.sql     # Project kind/clientName, journal category, DailyPlanItem, LearningItem
+│       └── 20261227021422_plan_item_resource_url/
+│           └── migration.sql     # Optional DailyPlanItem.resourceUrl (article/reference links)
 └── src/
     ├── instrumentation.ts        # Node startup env validation (skips build/edge)
     ├── instrumentation.test.ts   # Tests for instrumentation register()
@@ -57,7 +59,7 @@ soloos/
     │   ├── globals.css           # Tailwind import, base styles, animations/reduced motion
     │   ├── not-found.tsx         # 404 page (styled)
     │   ├── page.tsx              # Server dashboard: auth gate, preview lists + accurate counts/today summary + today's plan/learning
-    │   ├── plan/page.tsx         # Client daily plan (six areas, date nav) + learning pipeline + guardrail + project pulse
+    │   ├── plan/page.tsx         # Client daily plan (six areas, date nav, area-aware links) + learning pipeline + guardrail + project pulse
     │   ├── review/page.tsx       # Server weekly review: Monday-to-now sessions/tasks/published/plan/learning/area breakdown
     │   ├── projects/page.tsx     # Client projects create/edit (kind/clientName)/archive/filter/search/delete in AppShell
     │   ├── tasks/page.tsx        # Client task board with create/edit/status/filter/search/delete
@@ -82,9 +84,9 @@ soloos/
     │       ├── sessions/route.test.ts
     │       ├── sessions/[sessionId]/route.ts    # PATCH/DELETE work session (category)
     │       ├── sessions/[sessionId]/route.test.ts
-    │       ├── plan/route.ts                    # GET (date/before/status filters, pagination)/POST plan blocks
+    │       ├── plan/route.ts                    # GET (date/before/status filters, pagination)/POST plan blocks (resourceUrl validation)
     │       ├── plan/route.test.ts
-    │       ├── plan/[planItemId]/route.ts       # PATCH/DELETE plan block (completedAt transitions, project ownership)
+    │       ├── plan/[planItemId]/route.ts       # PATCH/DELETE plan block (completedAt transitions, project ownership, nullable resourceUrl)
     │       ├── plan/[planItemId]/route.test.ts
     │       ├── learning/route.ts                # GET (pagination)/POST learning items (resourceUrl validation)
     │       ├── learning/route.test.ts
@@ -98,7 +100,7 @@ soloos/
     │   ├── app-shell.tsx         # Client shell: nav incl. /plan + /review (7-item mobile), focus timer, project-aware capture, toast
     │   ├── auth-layout.tsx       # Split-panel wrapper for sign-in/sign-up
     │   ├── confirm-dialog.tsx    # Shared delete confirmation modal with pending/error states
-    │   ├── dashboard.tsx         # Server dashboard panels, stats, today summary, today's plan/learning + guardrail
+    │   ├── dashboard.tsx         # Server dashboard panels, stats, today summary, today's plan/learning + guardrail + link chips
     │   ├── focus-timer.tsx       # Focus timer hook, trigger, shared-Modal dialog (timer → session → idea)
     │   ├── local-weather-card.tsx# Client weather/time widget (external APIs)
     │   ├── modal.tsx             # Shared focus-trapped dialog (optional focusKey, Escape/overlay, restore)
@@ -129,13 +131,13 @@ soloos/
         ├── storage.ts            # Best-effort localStorage read/write/remove
         ├── transitions.ts        # resolveCompletedAt/resolvePublishedAt/resolvePlanCompletedAt/resolveLearningCompletedAt rules
         ├── transitions.test.ts
-        ├── url.ts                # isHttpUrl / safeHttpUrl guards
+        ├── url.ts                # isHttpUrl / safeHttpUrl guards + urlHostLabel
         └── url.test.ts
 ```
 
 ## Notes
 
-- Tests are colocated next to the code they test (`*.test.ts`) and discovered by Vitest; current suite is 26 files / 221 tests.
+- Tests are colocated next to the code they test (`*.test.ts`) and discovered by Vitest; current suite is 26 files / 224 tests.
 - There is no `src/middleware.ts`, no `public/` assets directory, no `.github` PR/issue templates, and no Docker/infrastructure directory.
 - Component files use kebab-case; app route folders use Next.js route names (`plan`, `projects`, `tasks`, `journal`, `content`, `review`).
 - `tsconfig.tsbuildinfo` and `.next/` are local build artifacts (gitignored).

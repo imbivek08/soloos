@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Clapperboard,
   Code2,
+  ExternalLink,
   GraduationCap,
   ListChecks,
   PenLine,
@@ -28,6 +29,7 @@ import {
   type ProjectKind
 } from "@/lib/areas";
 import { needsProjectBlock } from "@/lib/plan";
+import { safeHttpUrl, urlHostLabel } from "@/lib/url";
 
 type Project = {
   id: string;
@@ -46,6 +48,7 @@ type PlanItem = {
   title: string;
   area: PlanArea;
   status: "TODO" | "DONE";
+  resourceUrl?: string | null;
   project?: { id: string; name: string; kind: ProjectKind } | null;
 };
 type OpenLearning = {
@@ -303,10 +306,11 @@ export function Dashboard({
               <div className="space-y-1">
                 {sortedPlanItems.map(item => {
                   const done = item.status === "DONE";
+                  const resourceHref = safeHttpUrl(item.resourceUrl);
+                  const resourceHost = urlHostLabel(item.resourceUrl);
                   return (
-                    <Link
+                    <div
                       key={item.id}
-                      href="/plan"
                       className="flex items-start gap-3 rounded-xl border border-transparent px-3 py-2.5 transition-colors hover:border-white/[0.06] hover:bg-white/[0.025]"
                     >
                       <span
@@ -319,13 +323,14 @@ export function Dashboard({
                         <Check size={11} />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div
-                          className={`break-words text-sm font-medium ${
+                        <Link
+                          href="/plan"
+                          className={`block break-words text-sm font-medium ${
                             done ? "text-slate-500 line-through" : "text-slate-100"
                           }`}
                         >
                           {item.title}
-                        </div>
+                        </Link>
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                           <span
                             className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${areaTone[item.area]}`}
@@ -343,10 +348,24 @@ export function Dashboard({
                               {item.project.name}
                             </span>
                           )}
+                          {resourceHref && (
+                            <a
+                              href={resourceHref}
+                              target="_blank"
+                              rel="noreferrer noopener"
+                              title={resourceHref}
+                              className="inline-flex max-w-full items-center gap-1 rounded-full border border-violet-400/20 bg-violet-400/10 px-2 py-0.5 text-[10px] text-violet-300 transition-colors hover:bg-violet-400/15 hover:text-violet-200"
+                            >
+                              <ExternalLink size={10} className="shrink-0" />
+                              <span className="max-w-[10rem] truncate">
+                                {resourceHost ?? "Open link"}
+                              </span>
+                            </a>
+                          )}
                         </div>
                       </div>
                       {done && <span className="shrink-0 text-[10px] text-emerald-300/80">Done</span>}
-                    </Link>
+                    </div>
                   );
                 })}
               </div>

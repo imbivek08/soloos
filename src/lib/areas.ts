@@ -41,36 +41,57 @@ export const JOURNAL_CATEGORY_META: Record<JournalCategory, { label: string; hin
 export const PLAN_AREAS = ["PERSONAL", "FREELANCE", "LEARNING", "CONTENT", "READING", "WRITING"] as const;
 export type PlanArea = (typeof PLAN_AREAS)[number];
 
-export const PLAN_AREA_META: Record<PlanArea, { label: string; shortLabel: string; hint: string }> = {
+export const PLAN_AREA_META: Record<
+  PlanArea,
+  {
+    label: string;
+    shortLabel: string;
+    hint: string;
+    linkLabel: string;
+    linkPlaceholder: string;
+  }
+> = {
   PERSONAL: {
     label: "Personal project",
     shortLabel: "Personal",
-    hint: "Move a personal build forward"
+    hint: "Move a personal build forward",
+    linkLabel: "Reference link",
+    linkPlaceholder: "Reference link (optional) — repo, issue or notes URL"
   },
   FREELANCE: {
     label: "Freelance project",
     shortLabel: "Freelance",
-    hint: "Client work or paid delivery"
+    hint: "Client work or paid delivery",
+    linkLabel: "Reference link",
+    linkPlaceholder: "Reference link (optional) — brief, ticket or client URL"
   },
   LEARNING: {
     label: "Learning",
     shortLabel: "Learning",
-    hint: "Study or practice something new"
+    hint: "Study or practice something new",
+    linkLabel: "Resource link",
+    linkPlaceholder: "Resource link (optional) — course, docs or video URL"
   },
   CONTENT: {
     label: "Content making",
     shortLabel: "Content",
-    hint: "Draft, record or publish"
+    hint: "Draft, record or publish",
+    linkLabel: "Draft or brief link",
+    linkPlaceholder: "Draft link (optional) — brief, doc or reference URL"
   },
   READING: {
     label: "Reading",
     shortLabel: "Reading",
-    hint: "Read a book, article or notes"
+    hint: "Read a book, article or notes",
+    linkLabel: "Article or book link",
+    linkPlaceholder: "Article or book link (optional) — https://..."
   },
   WRITING: {
     label: "Writing",
     shortLabel: "Writing",
-    hint: "Journal or write freely"
+    hint: "Journal or write freely",
+    linkLabel: "Prompt or reference link",
+    linkPlaceholder: "Reference link (optional) — prompt, doc or source URL"
   }
 };
 

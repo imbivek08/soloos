@@ -79,7 +79,10 @@ describe("API: PATCH /api/plan/:planItemId", () => {
       { status: "DOING" },
       { area: "BUSY" },
       { date: "2026-02-31" },
-      { title: "   " }
+      { title: "   " },
+      { resourceUrl: "javascript:alert(1)" },
+      { resourceUrl: "ftp://example.com/file" },
+      { resourceUrl: "not a url" }
     ]) {
       const res = await PATCH(patchPlanItem(body), context());
       const data = await res.json();
@@ -138,6 +141,25 @@ describe("API: PATCH /api/plan/:planItemId", () => {
     expect(mocks.dailyPlanItemUpdate).toHaveBeenCalledWith({
       where: { id: "plan_1" },
       data: { title: "Renamed", area: "LEARNING", date: "2026-12-27", projectId: null }
+    });
+  });
+
+  it("updates and clears an optional resource link", async () => {
+    await PATCH(
+      patchPlanItem({ resourceUrl: "https://example.com/article" }),
+      context()
+    );
+
+    expect(mocks.dailyPlanItemUpdate).toHaveBeenCalledWith({
+      where: { id: "plan_1" },
+      data: { resourceUrl: "https://example.com/article" }
+    });
+
+    await PATCH(patchPlanItem({ resourceUrl: null }), context());
+
+    expect(mocks.dailyPlanItemUpdate).toHaveBeenLastCalledWith({
+      where: { id: "plan_1" },
+      data: { resourceUrl: null }
     });
   });
 

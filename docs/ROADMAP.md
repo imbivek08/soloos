@@ -15,7 +15,7 @@ Current implemented baseline: Daily Driver + Focus & Flow + Life Areas & Daily P
 - Daily plan and end-of-day review
 - Seed/demo data and onboarding
 - Implemented Focus & Flow slice: focus timer → work session → linked idea, project-aware quick capture, journal search/project filter + local draft autosave, manual weekly review at `/review` with real completion/publish timestamps
-- Implemented Life Areas & Daily Plan slice: personal/freelance project kinds + client names, journal categories, daily plan blocks keyed by local date, learning pipeline, study-without-project guardrail, dashboard today's-plan/learning panels, weekly review area breakdown and learning/plan metrics
+- Implemented Life Areas & Daily Plan slice: personal/freelance project kinds + client names, journal categories, daily plan blocks keyed by local date with optional area-aware reference links, learning pipeline, study-without-project guardrail, dashboard today's-plan/learning panels, weekly review area breakdown and learning/plan metrics
 
 ## Phase 2 — Integrations
 - Notion OAuth and selected database mapping

@@ -210,6 +210,7 @@ async function seedWorkspace(user) {
         area: "READING",
         date: today,
         status: "TODO",
+        resourceUrl: "https://basecamp.com/shapeup",
         userId: user.id
       },
       {

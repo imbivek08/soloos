@@ -20,7 +20,7 @@ Build → Capture → Create → Publish → Reflect.
 
 ## MVP jobs-to-be-done
 - When I start my day, show me the few things that matter.
-- When I plan my day, let me balance personal projects, freelance work, learning, content, reading, and writing without letting study crowd out project momentum.
+- When I plan my day, let me balance personal projects, freelance work, learning, content, reading, and writing without letting study crowd out project momentum, with a handy link (e.g. an article for reading) attached to each block.
 - When I finish a work session, let me capture the useful details quickly.
 - When I learn or fix something, help me turn it into a content idea.
 - When I prepare content, track it from idea to published.

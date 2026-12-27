@@ -5,13 +5,21 @@ import { requireSession } from "@/lib/auth-server";
 import { jsonError, parsePagination, withRouteErrorHandling } from "@/lib/api";
 import { PLAN_AREAS } from "@/lib/areas";
 import { isValidDateKey } from "@/lib/plan";
+import { isHttpUrl } from "@/lib/url";
 
 const dateKeySchema = z.string().refine(isValidDateKey, { message: "Use a YYYY-MM-DD date" });
+
+const resourceUrlSchema = z
+  .string()
+  .url()
+  .max(500)
+  .refine(isHttpUrl, { message: "Resource URL must use http or https" });
 
 const createPlanItem = z.object({
   title: z.string().trim().min(1).max(180),
   area: z.enum(PLAN_AREAS),
   date: dateKeySchema,
+  resourceUrl: resourceUrlSchema.optional(),
   projectId: z.string().trim().min(1).nullable().optional()
 });
 

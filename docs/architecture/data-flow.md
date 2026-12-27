@@ -49,7 +49,7 @@ GET /
   → <AppShell><Dashboard .../></AppShell> server component renders
 ```
 
-`Dashboard` displays stat cards, today's summary (including Weekly review link and plan/learning pills), an onboarding checklist (Create project → Log session → Shape idea) shown until all three are complete, today's plan panel (all six areas + `needsProjectBlock` guardrail alert), learning-in-motion panel, focus tasks, projects with kind/client info, previews, and a compact `LocalWeatherCard`. Today's done count uses `Task.completedAt` stamped on entering `DONE` (and cleared on reopen), with existing done rows backfilled from `updatedAt`; editing a done task no longer affects the count. The weather widget is client-only: local time from browser timezone, optional geolocation → direct Open-Meteo and BigDataCloud requests (see `integrations.md`).
+`Dashboard` displays stat cards, today's summary (including Weekly review link and plan/learning pills), an onboarding checklist (Create project → Log session → Shape idea) shown until all three are complete, today's plan panel (all six areas + `needsProjectBlock` guardrail alert + safe link host chips from `resourceUrl`), learning-in-motion panel, focus tasks, projects with kind/client info, previews, and a compact `LocalWeatherCard`. Today's done count uses `Task.completedAt` stamped on entering `DONE` (and cleared on reopen), with existing done rows backfilled from `updatedAt`; editing a done task no longer affects the count. The weather widget is client-only: local time from browser timezone, optional geolocation → direct Open-Meteo and BigDataCloud requests (see `integrations.md`).
 
 ### Weekly review (`GET /review`)
 
@@ -130,9 +130,9 @@ All CRUD endpoints share: `withRouteErrorHandling` → session check → Zod par
   - Edit: `PATCH /api/content/:id` from edit modal (`title`, `format`, `status`, `source`, `angle`, `draft`, `platform`, `publishedUrl`, `workSessionId`); `publishedUrl` input is shown when status is `PUBLISHED` and can be cleared (`null`); changing/clearing `workSessionId` re-verifies or skips ownership lookup; status transitions apply publish timestamp rule; success toast and reload. Published cards show the stored URL as an external link only after `safeHttpUrl` validation.
   - Delete: `DELETE /api/content/:id` after `ConfirmDialog`; success clears any edit draft and reloads.
 - **Daily plan** (`/plan`)
-  - Load: `GET /api/plan?date=YYYY-MM-DD` for the selected local day (prev/today/next date navigation via `localDateKey`/`shiftDateKey`), ordered `createdAt asc`, including `project { id, name, kind }`; `/plan` also loads `GET /api/learning`, `GET /api/projects`, `GET /api/sessions` (first 100 each) for pipeline/project pulse/linking. Client shows all six areas, plan progress, and project pulse.
-  - Create: `POST /api/plan` (`title` 1–180, `area`, `date` local `YYYY-MM-DD`, optional `projectId`); optional project must be owned (404) and cleared/omitted becomes `null`; success toast and reload day.
-  - Toggle/edit: `PATCH /api/plan/:planItemId` from toggle checkbox or edit modal (`title`, `area`, `date`, `projectId` nullable, `status`); `DONE` entry stamps `completedAt`, leaving clears it, repeated `DONE`/omitted status preserves it; success toast and reload.
+  - Load: `GET /api/plan?date=YYYY-MM-DD` for the selected local day (prev/today/next date navigation via `localDateKey`/`shiftDateKey`), ordered `createdAt asc`, including `project { id, name, kind }` and optional `resourceUrl`; `/plan` also loads `GET /api/learning`, `GET /api/projects`, `GET /api/sessions` (first 100 each) for pipeline/project pulse/linking. Client shows all six areas, plan progress, and project pulse; valid `resourceUrl` values render as safe clickable hostname chips.
+  - Create: `POST /api/plan` (`title` 1–180, `area`, `date` local `YYYY-MM-DD`, optional `projectId`, optional http/https `resourceUrl` ≤500); optional project must be owned (404) and cleared/omitted becomes `null`; the form shows an area-aware optional link field (e.g. **Article or book link** for reading, **Resource link** for learning, **Draft or brief link** for content, **Prompt or reference link** for writing) alongside the optional project selector; success toast and reload day.
+  - Toggle/edit: `PATCH /api/plan/:planItemId` from toggle checkbox or edit modal (`title`, `area`, `date`, `projectId` nullable, `resourceUrl` nullable, `status`); `DONE` entry stamps `completedAt`, leaving clears it, repeated `DONE`/omitted status preserves it; success toast and reload.
   - Delete: `DELETE /api/plan/:planItemId` after `ConfirmDialog`; success toast and reload.
   - Guardrail: `/plan` and dashboard call `needsProjectBlock(planItems.map(item => item.area))`; shows reminder when a `LEARNING` block exists without `PERSONAL`/`FREELANCE`; never prevents saving.
 - **Learning pipeline** (`/plan`)
@@ -145,7 +145,7 @@ All CRUD endpoints share: `withRouteErrorHandling` → session check → Zod par
 
 - Request body is parsed with `req.json()`; Zod `safeParse` failures return `400 { error, details: parsed.error.flatten() }` via `jsonError` (extracted schemas; `/api/capture` returns only `{ error }`).
 - Auth failures return `401 { error: "Unauthorized" }`; missing/unowned resources and unowned linked IDs (projects, work sessions, plan `projectId`) or optional capture `projectId` return `404` with resource-specific error (`Project not found`, `Work session not found`, `Plan item not found`, `Learning item not found`, etc.); capture task without project returns `409`.
-- `publishedUrl` and learning `resourceUrl` reject non-URLs and non-http/https schemes (e.g. `javascript:`) with `400` (`Invalid content` / `Invalid learning item`); `null` clears them on update. Plan/learning title/area/status/date validation errors return `400` (`Invalid plan item` / `Invalid learning item`); `GET /api/plan` rejects invalid `date`/`before`/`status` or conflicting `date`+`before` with `400 { error }`.
+- `publishedUrl`, learning `resourceUrl`, and plan `resourceUrl` reject non-URLs and non-http/https schemes (e.g. `javascript:`) with `400` (`Invalid content` / `Invalid learning item` / `Invalid plan item`); `null` clears them on update. Plan/learning title/area/status/date validation errors return `400` (`Invalid plan item` / `Invalid learning item`); `GET /api/plan` rejects invalid `date`/`before`/`status` or conflicting `date`+`before` with `400 { error }`.
 - List/create/update/delete success responses use `{ data: ... }` (lists add `meta`); capture uses `{ id, type }`.
 - Unexpected exceptions in CRUD routes are caught by `withRouteErrorHandling`, logged server-side, and returned as `500 { error: "Internal server error" }`; `/api/capture` returns `500 { error: "Unable to save capture" }`.
 - Client pages special-case 401 by redirecting to `/sign-in`; form/action errors render inline `role="alert"` messages, deletes surface errors inside `ConfirmDialog`, and successful mutations show a shared toast then reload. Local draft helper failures are swallowed so unavailable storage never blocks forms.
@@ -167,11 +167,12 @@ Timestamp rules (via generic completion timestamp helper):
   LearningItem.completedAt  stamped entering COMPLETED, cleared leaving COMPLETED, nullable
   ContentIdea.publishedUrl  optional http/https string (validated in routes), not a relation
   LearningItem.resourceUrl  optional http/https string (validated in routes), not a relation
+  DailyPlanItem.resourceUrl optional http/https string (validated in routes), not a relation
   Backfill migration copies updatedAt for legacy rows whose status is DONE/PUBLISHED
 
 Defaults/constraints:
   Project.kind defaults PERSONAL; WorkSession.category defaults BUILD
-  DailyPlanItem(date YYYY-MM-DD local calendar key, area PlanArea, status TODO default), indexes (userId,date)/(userId,status)
+  DailyPlanItem(date YYYY-MM-DD local calendar key, area PlanArea, status TODO default, optional resourceUrl), indexes (userId,date)/(userId,status)
   LearningItem(status PLANNED default), index (userId,status)
 
 Deletion effects:
@@ -195,7 +196,7 @@ These keys are device-local only and are not sent to or restored from the server
 
 ## 8. Build/test/env data flow (offline)
 
-- Vitest runs unit, helper, config, and route-handler tests in Node with mocked auth/Prisma/env modules; no database or network is required. Current suite: 26 files / 221 tests, covering focus timer state/restore, drafts parsing, transitions (task/content/plan/learning), weekly review boundaries, URL safety, project-aware capture/category defaults, plan date-key/guardrail helpers, area guards, and plan/learning/project/journal CRUD route behavior.
+- Vitest runs unit, helper, config, and route-handler tests in Node with mocked auth/Prisma/env modules; no database or network is required. Current suite: 26 files / 224 tests, covering focus timer state/restore, drafts parsing, transitions (task/content/plan/learning), weekly review boundaries, URL safety + host labels, project-aware capture/category defaults, plan date-key/guardrail helpers, area guards, and plan/learning/project/journal CRUD route behavior (incl. plan resource links).
 - CI installs dependencies, runs `npm run db:generate`, typechecks, lints, tests, and builds without provisioning PostgreSQL or setting env vars.
 - `src/instrumentation.ts` validates env at Node server startup and exits on invalid config, but skips validation during `NEXT_PHASE === "phase-production-build"` and for non-Node runtimes, so `next build` completes offline. Better Auth still initializes during build and logs default-secret/base-URL warnings when env vars are absent.
-- Locally, all four migrations and idempotent seed were run against local PostgreSQL (dev DB and fresh temporary DB); the deploy workflow runs `prisma migrate deploy` (`npm run db:deploy`) with the `DATABASE_URL` secret after CI succeeds on `main`, before deploying to Vercel; the workflow path itself has not been executed on GitHub in this environment.
+- Locally, all five migrations and idempotent seed were run against local PostgreSQL (dev DB and fresh temporary DB); the deploy workflow runs `prisma migrate deploy` (`npm run db:deploy`) with the `DATABASE_URL` secret after CI succeeds on `main`, before deploying to Vercel; the workflow path itself has not been executed on GitHub in this environment.

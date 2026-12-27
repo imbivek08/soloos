@@ -16,6 +16,7 @@ import {
   FolderKanban,
   GraduationCap,
   Lightbulb,
+  Link2,
   ListChecks,
   Loader2,
   Pencil,
@@ -39,7 +40,7 @@ import {
   type ProjectKind
 } from "@/lib/areas";
 import { formatDateKey, localDateKey, needsProjectBlock, shiftDateKey } from "@/lib/plan";
-import { safeHttpUrl } from "@/lib/url";
+import { safeHttpUrl, urlHostLabel } from "@/lib/url";
 
 type Project = {
   id: string;
@@ -57,6 +58,7 @@ type PlanItem = {
   date: string;
   status: "TODO" | "DONE";
   completedAt?: string | null;
+  resourceUrl?: string | null;
   project?: { id: string; name: string; kind: ProjectKind } | null;
 };
 
@@ -80,7 +82,12 @@ type LearningFormState = {
   notes: string;
 };
 
-type EditPlanFormState = { title: string; area: PlanArea; projectId: string };
+type EditPlanFormState = {
+  title: string;
+  area: PlanArea;
+  projectId: string;
+  resourceUrl: string;
+};
 
 const emptyLearningForm: LearningFormState = {
   title: "",
@@ -144,6 +151,7 @@ export default function PlanPage() {
   const [planTitle, setPlanTitle] = useState("");
   const [planArea, setPlanArea] = useState<PlanArea>("PERSONAL");
   const [planProjectId, setPlanProjectId] = useState("");
+  const [planResourceUrl, setPlanResourceUrl] = useState("");
   const [addingPlan, setAddingPlan] = useState(false);
   const [planFormError, setPlanFormError] = useState("");
   const planTitleRef = useRef<HTMLInputElement>(null);
@@ -153,7 +161,8 @@ export default function PlanPage() {
   const [editPlanForm, setEditPlanForm] = useState<EditPlanFormState>({
     title: "",
     area: "PERSONAL",
-    projectId: ""
+    projectId: "",
+    resourceUrl: ""
   });
   const [editPlanError, setEditPlanError] = useState("");
   const [savingPlanEdit, setSavingPlanEdit] = useState(false);
@@ -270,6 +279,7 @@ export default function PlanPage() {
     if (!planTitle.trim() || addingPlan || !dateKey) return;
     setPlanFormError("");
     setAddingPlan(true);
+    const trimmedUrl = planResourceUrl.trim();
     try {
       const response = await fetch("/api/plan", {
         method: "POST",
@@ -278,6 +288,7 @@ export default function PlanPage() {
           title: planTitle.trim(),
           area: planArea,
           date: dateKey,
+          ...(trimmedUrl ? { resourceUrl: trimmedUrl } : {}),
           ...(planProjectId ? { projectId: planProjectId } : {})
         })
       });
@@ -287,6 +298,7 @@ export default function PlanPage() {
         return;
       }
       setPlanTitle("");
+      setPlanResourceUrl("");
       showToast("Plan block added.");
       await loadPlan(dateKey);
     } catch {
@@ -326,7 +338,8 @@ export default function PlanPage() {
     setEditPlanForm({
       title: item.title,
       area: item.area,
-      projectId: item.project?.id ?? ""
+      projectId: item.project?.id ?? "",
+      resourceUrl: item.resourceUrl ?? ""
     });
     setEditPlanError("");
   }
@@ -336,6 +349,7 @@ export default function PlanPage() {
     if (!editingPlan) return;
     setEditPlanError("");
     setSavingPlanEdit(true);
+    const trimmedUrl = editPlanForm.resourceUrl.trim();
     try {
       const response = await fetch(`/api/plan/${editingPlan.id}`, {
         method: "PATCH",
@@ -343,7 +357,8 @@ export default function PlanPage() {
         body: JSON.stringify({
           title: editPlanForm.title.trim(),
           area: editPlanForm.area,
-          projectId: editPlanForm.projectId || null
+          projectId: editPlanForm.projectId || null,
+          resourceUrl: trimmedUrl || null
         })
       });
       if (!response.ok) {
@@ -726,6 +741,21 @@ export default function PlanPage() {
                   </select>
                 </label>
               </div>
+              <label className="relative mt-2 block">
+                <span className="sr-only">{PLAN_AREA_META[planArea].linkLabel} (optional)</span>
+                <Link2
+                  size={13}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-600"
+                />
+                <input
+                  type="url"
+                  value={planResourceUrl}
+                  onChange={event => setPlanResourceUrl(event.target.value)}
+                  maxLength={500}
+                  placeholder={PLAN_AREA_META[planArea].linkPlaceholder}
+                  className="w-full rounded-xl border border-white/10 bg-[#080b12] py-2.5 pl-8 pr-3 text-xs text-slate-200 outline-none transition-colors placeholder:text-slate-600 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/10"
+                />
+              </label>
               <p className="mt-2 text-[11px] leading-5 text-slate-500">
                 {PLAN_AREA_META[planArea].hint}
                 {planProjectId && projects.some(project => project.id === planProjectId)
@@ -1020,7 +1050,7 @@ export default function PlanPage() {
       {editingPlan && (
         <Modal
           title="Edit plan block"
-          description="Update the block title, area, or linked project."
+          description="Update the block title, area, linked project, or reference link."
           onClose={() => !savingPlanEdit && setEditingPlan(null)}
         >
           <form onSubmit={savePlanEdit} className="space-y-4">
@@ -1072,6 +1102,23 @@ export default function PlanPage() {
                 </select>
               </label>
             </div>
+            <label className="block text-xs font-medium text-slate-400">
+              {PLAN_AREA_META[editPlanForm.area].linkLabel}{" "}
+              <span className="font-normal text-slate-600">optional</span>
+              <input
+                type="url"
+                value={editPlanForm.resourceUrl}
+                onChange={event =>
+                  setEditPlanForm(current => ({ ...current, resourceUrl: event.target.value }))
+                }
+                maxLength={500}
+                placeholder={PLAN_AREA_META[editPlanForm.area].linkPlaceholder}
+                className="mt-2 w-full rounded-xl border border-white/10 bg-[#080b12] px-3.5 py-2.5 text-sm text-slate-100 outline-none transition-colors placeholder:text-slate-600 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/10"
+              />
+              <span className="mt-1.5 block text-[11px] font-normal leading-5 text-slate-500">
+                {PLAN_AREA_META[editPlanForm.area].hint}. Add a link to open it from this block.
+              </span>
+            </label>
             {editPlanError && (
               <p
                 role="alert"
@@ -1262,6 +1309,8 @@ function PlanList({
       {items.map(item => {
         const done = item.status === "DONE";
         const busy = updatingId === item.id;
+        const resourceHref = safeHttpUrl(item.resourceUrl);
+        const resourceHost = urlHostLabel(item.resourceUrl);
         return (
           <div
             key={item.id}
@@ -1300,6 +1349,18 @@ function PlanList({
                   <span className="inline-flex items-center gap-1 rounded-full bg-sky-400/10 px-2 py-0.5 text-[10px] text-sky-300">
                     <FolderKanban size={10} /> {item.project.name}
                   </span>
+                )}
+                {resourceHref && (
+                  <a
+                    href={resourceHref}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    title={resourceHref}
+                    className="inline-flex max-w-full items-center gap-1 rounded-full border border-violet-400/20 bg-violet-400/10 px-2 py-0.5 text-[10px] text-violet-300 transition-colors hover:bg-violet-400/15 hover:text-violet-200"
+                  >
+                    <ExternalLink size={10} className="shrink-0" />
+                    <span className="max-w-[11rem] truncate">{resourceHost ?? "Open link"}</span>
+                  </a>
                 )}
               </div>
             </div>

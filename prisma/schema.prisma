@@ -184,6 +184,7 @@ model WorkSession {
 model DailyPlanItem {
   id          String     @id @default(cuid())
   title       String
+  resourceUrl String?
   area        PlanArea
   date        String
   status      PlanStatus @default(TODO)

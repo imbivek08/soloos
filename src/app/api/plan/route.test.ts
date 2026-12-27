@@ -129,7 +129,10 @@ describe("API: POST /api/plan", () => {
       { title: "   ", area: "PERSONAL", date: "2026-12-26" },
       { title: "Ship it", area: "BUSY", date: "2026-12-26" },
       { title: "Ship it", area: "PERSONAL", date: "2026-02-31" },
-      { title: "Ship it", area: "PERSONAL", date: "2026-2-5" }
+      { title: "Ship it", area: "PERSONAL", date: "2026-2-5" },
+      { title: "Read it", area: "READING", date: "2026-12-26", resourceUrl: "javascript:alert(1)" },
+      { title: "Read it", area: "READING", date: "2026-12-26", resourceUrl: "ftp://example.com/file" },
+      { title: "Read it", area: "READING", date: "2026-12-26", resourceUrl: "not a url" }
     ]) {
       const res = await POST(postPlanItem(body));
       const data = await res.json();
@@ -203,6 +206,39 @@ describe("API: POST /api/plan", () => {
         area: "PERSONAL",
         date: "2026-12-26",
         projectId: "proj_1",
+        userId: "user_123"
+      }
+    });
+  });
+
+  it("creates a reading block with a resource link", async () => {
+    const item = {
+      id: "plan_2",
+      title: "Read an article",
+      area: "READING",
+      resourceUrl: "https://example.com/article"
+    };
+    mocks.dailyPlanItemCreate.mockResolvedValue(item);
+
+    const res = await POST(
+      postPlanItem({
+        title: "Read an article",
+        area: "READING",
+        date: "2026-12-26",
+        resourceUrl: "https://example.com/article"
+      })
+    );
+    const data = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(data).toEqual({ data: item });
+    expect(mocks.dailyPlanItemCreate).toHaveBeenCalledWith({
+      data: {
+        title: "Read an article",
+        area: "READING",
+        date: "2026-12-26",
+        resourceUrl: "https://example.com/article",
+        projectId: null,
         userId: "user_123"
       }
     });

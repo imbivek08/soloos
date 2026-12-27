@@ -114,6 +114,7 @@ export default async function Home() {
           title: item.title,
           area: item.area,
           status: item.status,
+          resourceUrl: item.resourceUrl,
           project: item.project
         }))}
         openLearning={openLearningItems.map(item => ({

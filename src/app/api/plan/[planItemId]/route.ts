@@ -6,12 +6,20 @@ import { jsonError, withRouteErrorHandling } from "@/lib/api";
 import { PLAN_AREAS } from "@/lib/areas";
 import { isValidDateKey } from "@/lib/plan";
 import { resolvePlanCompletedAt } from "@/lib/transitions";
+import { isHttpUrl } from "@/lib/url";
+
+const resourceUrlSchema = z
+  .string()
+  .url()
+  .max(500)
+  .refine(isHttpUrl, { message: "Resource URL must use http or https" });
 
 const updatePlanItem = z.object({
   title: z.string().trim().min(1).max(180).optional(),
   area: z.enum(PLAN_AREAS).optional(),
   date: z.string().refine(isValidDateKey, { message: "Use a YYYY-MM-DD date" }).optional(),
   status: z.enum(["TODO", "DONE"]).optional(),
+  resourceUrl: resourceUrlSchema.nullable().optional(),
   projectId: z.string().trim().min(1).nullable().optional()
 });
 
