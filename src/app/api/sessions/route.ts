@@ -3,12 +3,14 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth-server";
 import { jsonError, parsePagination, withRouteErrorHandling } from "@/lib/api";
+import { JOURNAL_CATEGORIES } from "@/lib/areas";
 
 const sessionSchema = z.object({
   summary: z.string().trim().min(1).max(180),
   details: z.string().trim().max(10000).optional(),
   learnings: z.string().trim().max(10000).optional(),
   blockers: z.string().trim().max(10000).optional(),
+  category: z.enum(JOURNAL_CATEGORIES).optional(),
   durationMin: z.number().int().min(1).max(1440).optional(),
   projectId: z.string().nullable().optional()
 });

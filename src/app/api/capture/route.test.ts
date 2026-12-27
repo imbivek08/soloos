@@ -171,6 +171,7 @@ describe("API: POST /api/capture - success paths", () => {
         summary: "Work session summary",
         details: "Work session summary",
         learnings: undefined,
+        category: "BUILD",
         userId: "user_123",
       },
     });
@@ -187,6 +188,7 @@ describe("API: POST /api/capture - success paths", () => {
         summary: "Learned about hooks",
         details: undefined,
         learnings: "Learned about hooks",
+        category: "LEARNING",
         userId: "user_123",
       },
     });
@@ -208,6 +210,7 @@ describe("API: POST /api/capture - success paths", () => {
         summary: "Work note with context",
         details: "Work note with context",
         learnings: undefined,
+        category: "BUILD",
         projectId: "proj_2",
         userId: "user_123",
       },
@@ -227,6 +230,7 @@ describe("API: POST /api/capture - success paths", () => {
         summary: "Learned something",
         details: undefined,
         learnings: "Learned something",
+        category: "LEARNING",
         projectId: "proj_2",
         userId: "user_123",
       },

@@ -126,6 +126,29 @@ describe("API: PATCH /api/sessions/:sessionId", () => {
     });
   });
 
+  it("updates the journal category", async () => {
+    mocks.workSessionUpdate.mockResolvedValue({ id: "ws_1", category: "READING" });
+
+    const res = await PATCH(patchSession({ category: "READING" }), context());
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data).toEqual({ data: { id: "ws_1", category: "READING" } });
+    expect(mocks.workSessionUpdate).toHaveBeenCalledWith({
+      where: { id: "ws_1" },
+      data: { category: "READING" }
+    });
+  });
+
+  it("rejects an invalid journal category", async () => {
+    const res = await PATCH(patchSession({ category: "STUDY" }), context());
+    const data = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(data.error).toBe("Invalid work session");
+    expect(mocks.workSessionFindFirst).not.toHaveBeenCalled();
+  });
+
   it("clears the project link without an ownership lookup", async () => {
     const res = await PATCH(patchSession({ projectId: null, durationMin: null }), context());
 

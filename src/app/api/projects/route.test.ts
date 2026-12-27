@@ -137,4 +137,48 @@ describe("API: POST /api/projects", () => {
       data: { name: "SoloOS", repoUrl: null, userId: "user_123" }
     });
   });
+
+  it("creates a freelance project with kind and client name", async () => {
+    const project = {
+      id: "proj_2",
+      name: "Portfolio refresh",
+      kind: "FREELANCE",
+      clientName: "Northwind Studio"
+    };
+    mocks.projectCreate.mockResolvedValue(project);
+
+    const res = await POST(
+      postProject({
+        name: "  Portfolio refresh  ",
+        kind: "FREELANCE",
+        clientName: "  Northwind Studio  "
+      })
+    );
+    const data = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(data).toEqual({ data: project });
+    expect(mocks.projectCreate).toHaveBeenCalledWith({
+      data: {
+        name: "Portfolio refresh",
+        kind: "FREELANCE",
+        clientName: "Northwind Studio",
+        repoUrl: null,
+        userId: "user_123"
+      }
+    });
+  });
+
+  it("rejects an invalid project kind or blank client name", async () => {
+    for (const body of [
+      { name: "SoloOS", kind: "CLIENT" },
+      { name: "SoloOS", kind: "FREELANCE", clientName: "   " }
+    ]) {
+      const res = await POST(postProject(body));
+      const data = await res.json();
+      expect(res.status).toBe(400);
+      expect(data.error).toBe("Invalid project");
+    }
+    expect(mocks.projectCreate).not.toHaveBeenCalled();
+  });
 });

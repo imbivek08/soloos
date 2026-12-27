@@ -104,6 +104,30 @@ describe("API: PATCH /api/projects/:projectId", () => {
       data: { name: "SoloOS v2", status: "ARCHIVED", description: null }
     });
   });
+
+  it("updates project kind and client name, including clearing the client", async () => {
+    const updated = { id: "proj_1", kind: "FREELANCE", clientName: "Northwind Studio" };
+    mocks.projectUpdate.mockResolvedValue(updated);
+
+    const res = await PATCH(
+      patchProject({ kind: "FREELANCE", clientName: "  Northwind Studio  " }),
+      context()
+    );
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data).toEqual({ data: updated });
+    expect(mocks.projectUpdate).toHaveBeenCalledWith({
+      where: { id: "proj_1" },
+      data: { kind: "FREELANCE", clientName: "Northwind Studio" }
+    });
+
+    await PATCH(patchProject({ kind: "PERSONAL", clientName: null }), context());
+    expect(mocks.projectUpdate).toHaveBeenLastCalledWith({
+      where: { id: "proj_1" },
+      data: { kind: "PERSONAL", clientName: null }
+    });
+  });
 });
 
 describe("API: DELETE /api/projects/:projectId", () => {

@@ -92,7 +92,8 @@ describe("API: POST /api/sessions", () => {
       { summary: "  " },
       { summary: "Worked on it", durationMin: 0 },
       { summary: "Worked on it", durationMin: 1441 },
-      { summary: "Worked on it", durationMin: 1.5 }
+      { summary: "Worked on it", durationMin: 1.5 },
+      { summary: "Worked on it", category: "STUDY" }
     ]) {
       const res = await POST(postSession(body));
       const data = await res.json();
@@ -157,6 +158,18 @@ describe("API: POST /api/sessions", () => {
     expect(mocks.projectFindFirst).not.toHaveBeenCalled();
     expect(mocks.workSessionCreate).toHaveBeenCalledWith({
       data: { summary: "Quick fix", userId: "user_123" }
+    });
+  });
+
+  it("creates a learning-category session", async () => {
+    const res = await POST(
+      postSession({ summary: "  Studied Prisma writes  ", category: "LEARNING" })
+    );
+
+    expect(res.status).toBe(201);
+    expect(mocks.projectFindFirst).not.toHaveBeenCalled();
+    expect(mocks.workSessionCreate).toHaveBeenCalledWith({
+      data: { summary: "Studied Prisma writes", category: "LEARNING", userId: "user_123" }
     });
   });
 });

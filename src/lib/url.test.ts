@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isHttpUrl, safeHttpUrl } from "./url";
+import { isHttpUrl, safeHttpUrl, urlHostLabel } from "./url";
 
 describe("url helpers", () => {
   it("accepts http and https URLs", () => {
@@ -15,5 +15,12 @@ describe("url helpers", () => {
     expect(safeHttpUrl("javascript:alert(1)")).toBeNull();
     expect(safeHttpUrl(null)).toBeNull();
     expect(safeHttpUrl(undefined)).toBeNull();
+  });
+
+  it("extracts a display host for safe http(s) links", () => {
+    expect(urlHostLabel("https://www.example.com/article")).toBe("example.com");
+    expect(urlHostLabel("http://localhost:3000/plan")).toBe("localhost");
+    expect(urlHostLabel("javascript:alert(1)")).toBeNull();
+    expect(urlHostLabel(null)).toBeNull();
   });
 });

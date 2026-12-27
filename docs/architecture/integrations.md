@@ -32,9 +32,9 @@ Characteristics:
 ### Database (PostgreSQL via Prisma)
 
 - Connection via `DATABASE_URL` (example in `.env.example`); validated with env startup checks (`src/lib/env.ts`, `src/instrumentation.ts`).
-- Migrations in `prisma/migrations`; `npm run db:deploy` (`prisma migrate deploy`) is run by the deploy workflow before Vercel deployment.
-- `prisma/seed.mjs` creates a demo user/workspace via `npm run db:seed` (no external service).
-- Not a third-party SaaS integration, but external infrastructure required at runtime.
+- Migrations in `prisma/migrations` (including `20261226053010_life_areas_and_plan` for project kinds, journal categories, daily plan, and learning items, plus `20261227021422_plan_item_resource_url` for optional plan-block links); `npm run db:deploy` (`prisma migrate deploy`) is run by the deploy workflow before Vercel deployment.
+- `prisma/seed.mjs` creates a demo user/workspace via `npm run db:seed` (no external service), including six life-area plan blocks for today (with an article link on the reading block) and four learning items.
+- Not a third-party SaaS integration, but external infrastructure required at runtime. Life areas/daily plan/learning pipeline are local PostgreSQL data only with no external sync or integration.
 
 ## Planned / documented only (not implemented)
 

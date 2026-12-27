@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { CheckCircle2, Clapperboard, Loader2, Pause, Play, RotateCcw, Square, Timer } from "lucide-react";
 import { Modal } from "@/components/modal";
 import {
@@ -12,6 +12,7 @@ import {
   deserializeFocusTimer,
   formatFocusClock,
   getFocusDurationMin,
+  getFocusElapsedMs,
   getFocusProgressPercent,
   getFocusRemainingMs,
   getFocusTimerBadge,
@@ -23,6 +24,112 @@ import {
   type FocusTimerState
 } from "@/lib/focus-timer";
 import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
+
+const FOCUS_PRESET_COPY: Record<number, { label: string; hint: string }> = {
+  25: { label: "Sprint", hint: "Quick push" },
+  50: { label: "Deep work", hint: "Solid block" },
+  90: { label: "Flow", hint: "Long stretch" }
+};
+
+const DIAL_RADIUS = 86;
+const DIAL_CIRCUMFERENCE = 2 * Math.PI * DIAL_RADIUS;
+
+function FocusDial({
+  progressPercent,
+  tone,
+  children
+}: {
+  progressPercent: number;
+  tone: FocusTimerState["status"];
+  children: ReactNode;
+}) {
+  const gradientId = useId().replace(/:/g, "");
+  const palette =
+    tone === "finished"
+      ? { from: "#34d399", to: "#a7f3d0", glow: "rgba(52,211,153,0.20)" }
+      : tone === "paused"
+        ? { from: "#f59e0b", to: "#fde68a", glow: "rgba(251,191,36,0.16)" }
+        : { from: "#8b5cf6", to: "#f0abfc", glow: "rgba(139,92,246,0.22)" };
+  const progress = tone === "idle" ? 100 : Math.min(100, Math.max(0, progressPercent));
+  const dashOffset = DIAL_CIRCUMFERENCE * (1 - progress / 100);
+
+  return (
+    <div className="relative mx-auto h-[228px] w-[228px] sm:h-[244px] sm:w-[244px]">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-7 rounded-full blur-3xl"
+        style={{ background: palette.glow }}
+      />
+      <svg viewBox="0 0 200 200" className="relative h-full w-full -rotate-90" aria-hidden="true">
+        <defs>
+          <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={palette.from} />
+            <stop offset="100%" stopColor={palette.to} />
+          </linearGradient>
+        </defs>
+        <circle
+          cx="100"
+          cy="100"
+          r="96"
+          fill="none"
+          stroke="rgba(255,255,255,0.12)"
+          strokeWidth="1.5"
+          strokeDasharray="1.5 10.56"
+          strokeLinecap="round"
+        />
+        <circle cx="100" cy="100" r={DIAL_RADIUS} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="8" />
+        <circle
+          cx="100"
+          cy="100"
+          r={DIAL_RADIUS}
+          fill="none"
+          stroke={`url(#${gradientId})`}
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeDasharray={DIAL_CIRCUMFERENCE}
+          strokeDashoffset={dashOffset}
+          className="transition-[stroke-dashoffset] duration-700 ease-out"
+          style={{ opacity: tone === "idle" ? 0.38 : 1 }}
+        />
+      </svg>
+      <div
+        aria-hidden="true"
+        className="absolute left-1/2 top-0 h-1.5 w-8 -translate-x-1/2 rounded-full bg-white/15"
+      />
+      <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">{children}</div>
+    </div>
+  );
+}
+
+function FocusTimerGlyph({ timer, now, size = 18 }: { timer: FocusTimerState; now: number; size?: number }) {
+  if (timer.status === "idle") return <Timer size={size} />;
+  const progress = getFocusProgressPercent(timer, now);
+  const radius = 9;
+  const circumference = 2 * Math.PI * radius;
+  const color =
+    timer.status === "finished" ? "#6ee7b7" : timer.status === "paused" ? "#fcd34d" : "#c4b5fd";
+
+  return (
+    <span className="relative inline-grid place-items-center" style={{ width: size + 4, height: size + 4 }}>
+      <svg viewBox="0 0 24 24" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true">
+        <circle cx="12" cy="12" r={radius} fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="2.2" />
+        <circle
+          cx="12"
+          cy="12"
+          r={radius}
+          fill="none"
+          stroke={color}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - progress / 100)}
+          className="transition-[stroke-dashoffset] duration-700 ease-out"
+        />
+      </svg>
+      <Timer size={Math.max(10, size - 8)} className="relative" />
+    </span>
+  );
+}
 
 export type FocusTimerController = {
   timer: FocusTimerState;
@@ -160,14 +267,14 @@ export function FocusTimerTrigger({
         type="button"
         onClick={onClick}
         aria-label={ariaLabel}
-        className={`relative flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium transition-colors ${
+        className={`relative flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium transition-all ${
           active
-            ? "border-violet-400/40 bg-violet-500/15 text-violet-100"
+            ? "border-violet-400/40 bg-violet-500/15 text-violet-100 shadow-lg shadow-violet-950/15"
             : "border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.06]"
         }`}
       >
-        <Timer size={15} />
-        {badge && <span className="text-[10px] tabular-nums">{badge}</span>}
+        <FocusTimerGlyph timer={timer} now={now} size={16} />
+        {badge && <span className="text-[10px] font-semibold tabular-nums">{badge}</span>}
         {active && timer.status !== "finished" && (
           <span
             aria-hidden
@@ -185,22 +292,49 @@ export function FocusTimerTrigger({
       type="button"
       onClick={onClick}
       aria-label={ariaLabel}
-      className={`mt-2 flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-sm font-medium transition-colors ${
+      className={`mt-2 flex w-full items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 text-left text-sm font-medium transition-all ${
         active
-          ? "border-violet-400/35 bg-violet-500/12 text-violet-100 hover:border-violet-400/55 hover:bg-violet-500/15"
+          ? "border-violet-400/35 bg-gradient-to-r from-violet-500/[0.16] to-fuchsia-500/[0.08] text-violet-100 shadow-lg shadow-violet-950/10 hover:border-violet-400/55"
           : "border-white/[0.07] bg-white/[0.02] text-slate-300 hover:border-white/[0.14] hover:bg-white/[0.05]"
       }`}
     >
-      <span className="flex items-center gap-2">
-        <Timer size={16} />
-        {timer.status === "paused" ? "Focus paused" : timer.status === "finished" ? "Focus done" : "Focus timer"}
+      <span className="flex min-w-0 items-center gap-2.5">
+        <span
+          className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl border ${
+            active
+              ? "border-violet-400/25 bg-violet-500/15 text-violet-200"
+              : "border-white/[0.08] bg-white/[0.03] text-slate-400"
+          }`}
+        >
+          <FocusTimerGlyph timer={timer} now={now} size={18} />
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate">
+            {timer.status === "paused"
+              ? "Focus paused"
+              : timer.status === "finished"
+                ? "Focus complete"
+                : "Focus timer"}
+          </span>
+          <span className="block text-[10px] font-normal text-slate-500">
+            {timer.status === "running"
+              ? `${timer.targetMin} min focus block`
+              : timer.status === "paused"
+                ? "Resume when ready"
+                : timer.status === "finished"
+                  ? "Log your session"
+                  : "Start a focus block"}
+          </span>
+        </span>
       </span>
       {badge && (
         <span
-          className={`rounded-md border px-1.5 py-0.5 font-sans text-[10px] tabular-nums ${
+          className={`shrink-0 rounded-lg border px-2 py-1 text-[10px] font-semibold tabular-nums ${
             timer.status === "running"
-              ? "border-violet-400/25 bg-violet-500/10 text-violet-200"
-              : "border-amber-400/20 bg-amber-400/10 text-amber-200"
+              ? "border-violet-400/25 bg-violet-500/15 text-violet-100"
+              : timer.status === "paused"
+                ? "border-amber-400/20 bg-amber-400/10 text-amber-200"
+                : "border-emerald-400/20 bg-emerald-400/10 text-emerald-200"
           }`}
         >
           {badge}
@@ -462,27 +596,44 @@ export function FocusTimerDialog({
         <div>
           {timer.status === "idle" ? (
             <>
-              <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-5 text-center">
-                <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-violet-500/15 text-violet-200">
-                  <Timer size={22} />
-                </div>
-                <p className="mt-3 text-sm font-medium text-slate-100">How long is this focus block?</p>
-                <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <div className="rounded-3xl border border-white/[0.07] bg-gradient-to-b from-white/[0.045] via-white/[0.015] to-transparent px-5 pb-5 pt-6 sm:px-6">
+                <FocusDial progressPercent={0} tone="idle">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-violet-300/80">
+                    Focus block
+                  </span>
+                  <span className="mt-1.5 flex items-baseline gap-1.5">
+                    <span className="text-5xl font-semibold leading-none tracking-tight text-white tabular-nums">
+                      {selectedTarget}
+                    </span>
+                    <span className="text-sm font-medium text-slate-400">min</span>
+                  </span>
+                  <span className="mt-2 text-[11px] text-slate-500">Ready when you are</span>
+                </FocusDial>
+                <div className="mt-5 grid grid-cols-3 gap-2">
                   {FOCUS_TARGET_PRESETS.map(minutes => {
                     const selected = selectedTarget === minutes;
+                    const copy = FOCUS_PRESET_COPY[minutes] ?? {
+                      label: `${minutes} min`,
+                      hint: "Focus block"
+                    };
                     return (
                       <button
                         key={minutes}
                         type="button"
                         onClick={() => setSelectedTarget(minutes)}
                         aria-pressed={selected}
-                        className={`rounded-full border px-4 py-2 text-xs font-medium transition-colors ${
+                        className={`rounded-2xl border px-3 py-3 text-left transition-all active:scale-[0.98] ${
                           selected
-                            ? "border-violet-400/45 bg-violet-500/15 text-violet-100"
-                            : "border-white/[0.08] bg-white/[0.02] text-slate-400 hover:border-white/[0.16] hover:text-slate-200"
+                            ? "border-violet-400/50 bg-violet-500/[0.14] text-violet-50 shadow-lg shadow-violet-950/20"
+                            : "border-white/[0.07] bg-white/[0.02] text-slate-400 hover:border-white/[0.15] hover:bg-white/[0.04] hover:text-slate-200"
                         }`}
                       >
-                        {minutes} min
+                        <span className="block text-lg font-semibold leading-none tabular-nums">
+                          {minutes}
+                          <span className="ml-0.5 text-[10px] font-normal opacity-70">min</span>
+                        </span>
+                        <span className="mt-1.5 block text-[11px] font-medium">{copy.label}</span>
+                        <span className="mt-0.5 block text-[10px] opacity-65">{copy.hint}</span>
                       </button>
                     );
                   })}
@@ -492,44 +643,77 @@ export function FocusTimerDialog({
                 type="button"
                 onClick={() => onStart(selectedTarget)}
                 data-autofocus
-                className={`${primaryButtonClass} mt-4 w-full py-3`}
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-violet-950/30 transition-all hover:from-violet-400 hover:to-fuchsia-400 active:scale-[0.99]"
               >
-                <Play size={15} /> Start {selectedTarget} min focus
+                <Play size={16} fill="currentColor" /> Start {selectedTarget} min focus
               </button>
-              <p className="mt-3 text-center text-[11px] leading-5 text-slate-500">
-                Progress is saved on this device, so the timer survives refreshes and stops at the target even
-                after sleep.
-              </p>
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11px] text-slate-500">
+                <span className="inline-flex items-center gap-1">
+                  <Timer size={11} /> Runs across pages
+                </span>
+                <span aria-hidden>·</span>
+                <span>Survives refresh</span>
+                <span aria-hidden>·</span>
+                <span>Stops at target</span>
+              </div>
             </>
           ) : (
             <>
-              <div className="rounded-2xl border border-violet-400/15 bg-gradient-to-br from-violet-500/[0.1] via-[#0d111a] to-sky-500/[0.05] p-5 text-center">
-                <div
-                  className={`mx-auto grid h-11 w-11 place-items-center rounded-2xl ${
-                    timer.status === "finished"
-                      ? "bg-emerald-400/15 text-emerald-200"
+              <div className="rounded-3xl border border-white/[0.07] bg-gradient-to-b from-white/[0.045] via-white/[0.015] to-transparent px-5 pb-5 pt-5 sm:px-6">
+                <div className="flex justify-center">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] ${
+                      timer.status === "finished"
+                        ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-200"
+                        : timer.status === "paused"
+                          ? "border-amber-400/25 bg-amber-400/10 text-amber-200"
+                          : "border-violet-400/25 bg-violet-400/10 text-violet-200"
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        timer.status === "running"
+                          ? "animate-pulse bg-violet-300"
+                          : timer.status === "paused"
+                            ? "bg-amber-300"
+                            : "bg-emerald-300"
+                      }`}
+                    />
+                    {timer.status === "running"
+                      ? "Focusing"
                       : timer.status === "paused"
-                        ? "bg-amber-400/15 text-amber-200"
-                        : "bg-violet-500/15 text-violet-200"
-                  }`}
-                >
-                  {timer.status === "finished" ? <CheckCircle2 size={21} /> : <Timer size={21} />}
+                        ? "Paused"
+                        : "Block complete"}
+                  </span>
                 </div>
-                <div className="mt-3 text-4xl font-semibold tabular-nums tracking-tight text-white">
-                  {timer.status === "finished" ? formatFocusClock(0) : formatFocusClock(getFocusRemainingMs(timer, now))}
-                </div>
-                <p className="mt-1 text-xs text-slate-400">
-                  {timer.status === "finished"
-                    ? "Focus block complete"
-                    : timer.status === "paused"
-                      ? "Paused - resume when ready"
-                      : `${timer.targetMin} min focus block`}
-                </p>
-                <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-violet-400 to-fuchsia-400 transition-[width] duration-500"
-                    style={{ width: `${getFocusProgressPercent(timer, now)}%` }}
-                  />
+                <div className="mt-2">
+                  <FocusDial progressPercent={getFocusProgressPercent(timer, now)} tone={timer.status}>
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">
+                      {timer.status === "finished"
+                        ? "Target reached"
+                        : timer.status === "paused"
+                          ? "Paused at"
+                          : "Remaining"}
+                    </span>
+                    <span className="mt-1.5 text-5xl font-semibold leading-none tracking-tight text-white tabular-nums">
+                      {timer.status === "finished"
+                        ? formatFocusClock(0)
+                        : formatFocusClock(getFocusRemainingMs(timer, now))}
+                    </span>
+                    <span className="mt-2 inline-flex items-center gap-1 text-[11px] text-slate-500">
+                      {timer.status === "finished" ? (
+                        <>
+                          <CheckCircle2 size={12} className="text-emerald-300" /> {timer.targetMin} min focus
+                          complete
+                        </>
+                      ) : (
+                        <>
+                          {formatFocusClock(getFocusElapsedMs(timer, now))} elapsed · {timer.targetMin} min
+                          goal
+                        </>
+                      )}
+                    </span>
+                  </FocusDial>
                 </div>
               </div>
 
@@ -538,7 +722,7 @@ export function FocusTimerDialog({
                   <button
                     type="button"
                     onClick={onPause}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-3 text-sm font-medium text-slate-200 transition-colors hover:bg-white/[0.05]"
+                    className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm font-medium text-slate-200 transition-colors hover:border-white/[0.16] hover:bg-white/[0.06]"
                   >
                     <Pause size={15} /> Pause
                   </button>
@@ -547,7 +731,7 @@ export function FocusTimerDialog({
                   <button
                     type="button"
                     onClick={onResume}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-3 text-sm font-medium text-slate-200 transition-colors hover:bg-white/[0.05]"
+                    className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm font-medium text-slate-200 transition-colors hover:border-white/[0.16] hover:bg-white/[0.06]"
                   >
                     <Play size={15} /> Resume
                   </button>
@@ -556,11 +740,18 @@ export function FocusTimerDialog({
                   type="button"
                   onClick={openSessionForm}
                   data-autofocus
-                  className={`inline-flex items-center justify-center gap-2 rounded-xl bg-violet-500 px-4 py-3 text-sm font-medium text-white transition-colors hover:bg-violet-400 ${
-                    timer.status === "finished" ? "sm:col-span-2" : ""
+                  className={`inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r px-4 py-3 text-sm font-semibold text-white shadow-lg transition-all active:scale-[0.99] ${
+                    timer.status === "finished"
+                      ? "from-emerald-500 to-teal-400 shadow-emerald-950/25 hover:from-emerald-400 hover:to-teal-300 sm:col-span-2"
+                      : "from-violet-500 to-fuchsia-500 shadow-violet-950/25 hover:from-violet-400 hover:to-fuchsia-400"
                   }`}
                 >
-                  <Square size={14} /> {timer.status === "finished" ? "Log focus session" : "Stop & log session"}
+                  {timer.status === "finished" ? (
+                    <CheckCircle2 size={16} />
+                  ) : (
+                    <Square size={14} />
+                  )}
+                  {timer.status === "finished" ? "Log focus session" : "Stop & log session"}
                 </button>
               </div>
 
