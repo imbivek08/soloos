@@ -7,7 +7,7 @@ import {
   needsProjectBlock,
   shiftDateKey
 } from "./plan";
-import { isJournalCategory, isPlanArea, isProjectKind } from "./areas";
+import { isJournalCategory, isPlanArea, isProjectKind, isProjectPlanArea } from "./areas";
 
 describe("plan date helpers", () => {
   it("formats a local date key with zero padding", () => {
@@ -63,5 +63,14 @@ describe("area guards", () => {
     expect(isJournalCategory("STUDY")).toBe(false);
     expect(isPlanArea("PERSONAL")).toBe(true);
     expect(isPlanArea("BUSY")).toBe(false);
+  });
+
+  it("only treats personal and freelance plan areas as project areas", () => {
+    expect(isProjectPlanArea("PERSONAL")).toBe(true);
+    expect(isProjectPlanArea("FREELANCE")).toBe(true);
+    expect(isProjectPlanArea("LEARNING")).toBe(false);
+    expect(isProjectPlanArea("CONTENT")).toBe(false);
+    expect(isProjectPlanArea("READING")).toBe(false);
+    expect(isProjectPlanArea("WRITING")).toBe(false);
   });
 });

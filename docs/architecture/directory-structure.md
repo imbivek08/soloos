@@ -137,7 +137,7 @@ soloos/
 
 ## Notes
 
-- Tests are colocated next to the code they test (`*.test.ts`) and discovered by Vitest; current suite is 26 files / 224 tests.
+- Tests are colocated next to the code they test (`*.test.ts`) and discovered by Vitest; current suite is 26 files / 225 tests.
 - There is no `src/middleware.ts`, no `public/` assets directory, no `.github` PR/issue templates, and no Docker/infrastructure directory.
 - Component files use kebab-case; app route folders use Next.js route names (`plan`, `projects`, `tasks`, `journal`, `content`, `review`).
 - `tsconfig.tsbuildinfo` and `.next/` are local build artifacts (gitignored).

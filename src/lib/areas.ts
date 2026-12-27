@@ -47,6 +47,7 @@ export const PLAN_AREA_META: Record<
     label: string;
     shortLabel: string;
     hint: string;
+    titlePlaceholder: string;
     linkLabel: string;
     linkPlaceholder: string;
   }
@@ -55,6 +56,7 @@ export const PLAN_AREA_META: Record<
     label: "Personal project",
     shortLabel: "Personal",
     hint: "Move a personal build forward",
+    titlePlaceholder: "Add a block: ship a feature, fix or personal milestone...",
     linkLabel: "Reference link",
     linkPlaceholder: "Reference link (optional) — repo, issue or notes URL"
   },
@@ -62,6 +64,7 @@ export const PLAN_AREA_META: Record<
     label: "Freelance project",
     shortLabel: "Freelance",
     hint: "Client work or paid delivery",
+    titlePlaceholder: "Add a block: client deliverable, review or invoice...",
     linkLabel: "Reference link",
     linkPlaceholder: "Reference link (optional) — brief, ticket or client URL"
   },
@@ -69,20 +72,23 @@ export const PLAN_AREA_META: Record<
     label: "Learning",
     shortLabel: "Learning",
     hint: "Study or practice something new",
+    titlePlaceholder: "Add a block: study, course, docs or practice...",
     linkLabel: "Resource link",
-    linkPlaceholder: "Resource link (optional) — course, docs or video URL"
+    linkPlaceholder: "Resource link (optional) — course, docs or video"
   },
   CONTENT: {
     label: "Content making",
     shortLabel: "Content",
     hint: "Draft, record or publish",
+    titlePlaceholder: "Add a block: outline, record, edit or publish...",
     linkLabel: "Draft or brief link",
-    linkPlaceholder: "Draft link (optional) — brief, doc or reference URL"
+    linkPlaceholder: "Draft or brief link (optional) — doc or reference"
   },
   READING: {
     label: "Reading",
     shortLabel: "Reading",
     hint: "Read a book, article or notes",
+    titlePlaceholder: "Add a block: read an article, chapter or notes...",
     linkLabel: "Article or book link",
     linkPlaceholder: "Article or book link (optional) — https://..."
   },
@@ -90,10 +96,15 @@ export const PLAN_AREA_META: Record<
     label: "Writing",
     shortLabel: "Writing",
     hint: "Journal or write freely",
+    titlePlaceholder: "Add a block: journal entry, essay or prompt...",
     linkLabel: "Prompt or reference link",
-    linkPlaceholder: "Reference link (optional) — prompt, doc or source URL"
+    linkPlaceholder: "Prompt or reference link (optional) — https://..."
   }
 };
+
+export function isProjectPlanArea(area: PlanArea): boolean {
+  return area === "PERSONAL" || area === "FREELANCE";
+}
 
 export const LEARNING_STATUSES = ["PLANNED", "LEARNING", "PRACTICING", "COMPLETED"] as const;
 export type LearningStatus = (typeof LEARNING_STATUSES)[number];

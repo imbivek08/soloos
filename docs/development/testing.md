@@ -23,14 +23,14 @@ There is no `test:watch` or coverage script. For watch mode run `npx vitest`.
 
 ## Current test coverage
 
-At documentation time: **26 test files, 224 tests, all passing** via `npm run test`.
+At documentation time: **26 test files, 225 tests, all passing** via `npm run test`.
 
 | File | Tests | Focus |
 |---|---|---|
 | `src/lib/capture.test.ts` | 7 | `captureSchema`: supported kinds, empty/whitespace rejection, max length boundary (5000 accepted, 5001 rejected), optional trimmed `projectId` (empty rejected). |
 | `src/lib/drafts.test.ts` | 5 | `parseDraft` (malformed JSON, known-string-field filtering, empty funnel) and `hasDraftContent` (defaults vs changed values/selects). |
 | `src/lib/focus-timer.test.ts` | 16 | `focus-timer`: target normalization, elapsed/remaining/progress, pause/resume accumulation, target finish/cap, clock-backward re-anchor, missing `startedAt`, stop/reset, duration rounding/formatting, badge copy, defensive deserialize/restore. |
-| `src/lib/plan.test.ts` | 7 | Local date keys (`localDateKey`, strict `isValidDateKey` incl. leap/invalid dates, `shiftDateKey` month/year/fallback, local date conversion/formatting), `needsProjectBlock` guardrail, and `ProjectKind`/`JournalCategory`/`PlanArea` type guards. |
+| `src/lib/plan.test.ts` | 8 | Local date keys (`localDateKey`, strict `isValidDateKey` incl. leap/invalid dates, `shiftDateKey` month/year/fallback, local date conversion/formatting), `needsProjectBlock` guardrail, and `ProjectKind`/`JournalCategory`/`PlanArea` type guards plus `isProjectPlanArea` (project selector applies only to Personal/Freelance). |
 | `src/lib/review.test.ts` | 7 | `getWeekStart` (mid-week, Sunday, Monday, month/year boundaries, immutability) and `formatWeekRange` (same-year and cross-year ranges). |
 | `src/lib/transitions.test.ts` | 14 | `resolveCompletedAt`/`resolvePublishedAt`/`resolvePlanCompletedAt`/`resolveLearningCompletedAt`: omitted status untouched, stamp entering final status, fill missing timestamp, preserve existing, clear on leaving, no-op clear for never-final records. |
 | `src/lib/url.test.ts` | 3 | `isHttpUrl`/`safeHttpUrl`: accepts http/https, rejects other schemes/malformed values; `urlHostLabel` extracts safe display hosts. |

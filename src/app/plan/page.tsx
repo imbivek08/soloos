@@ -35,6 +35,7 @@ import {
   PLAN_AREA_META,
   PLAN_AREAS,
   PROJECT_KIND_META,
+  isProjectPlanArea,
   type LearningStatus,
   type PlanArea,
   type ProjectKind
@@ -280,6 +281,7 @@ export default function PlanPage() {
     setPlanFormError("");
     setAddingPlan(true);
     const trimmedUrl = planResourceUrl.trim();
+    const linkedProjectId = isProjectPlanArea(planArea) ? planProjectId : "";
     try {
       const response = await fetch("/api/plan", {
         method: "POST",
@@ -289,7 +291,7 @@ export default function PlanPage() {
           area: planArea,
           date: dateKey,
           ...(trimmedUrl ? { resourceUrl: trimmedUrl } : {}),
-          ...(planProjectId ? { projectId: planProjectId } : {})
+          ...(linkedProjectId ? { projectId: linkedProjectId } : {})
         })
       });
       if (!response.ok) {
@@ -357,7 +359,7 @@ export default function PlanPage() {
         body: JSON.stringify({
           title: editPlanForm.title.trim(),
           area: editPlanForm.area,
-          projectId: editPlanForm.projectId || null,
+          projectId: isProjectPlanArea(editPlanForm.area) ? editPlanForm.projectId || null : null,
           resourceUrl: trimmedUrl || null
         })
       });
@@ -695,7 +697,7 @@ export default function PlanPage() {
                     ref={planTitleRef}
                     value={planTitle}
                     onChange={event => setPlanTitle(event.target.value)}
-                    placeholder="Add a block: ship, study, read, write..."
+                    placeholder={PLAN_AREA_META[planArea].titlePlaceholder}
                     required
                     maxLength={180}
                     className="w-full rounded-xl border border-white/10 bg-[#080b12] px-3.5 py-2.5 text-sm text-slate-100 outline-none transition-colors placeholder:text-slate-600 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/10"
@@ -715,7 +717,11 @@ export default function PlanPage() {
                   <span className="sr-only">Area</span>
                   <select
                     value={planArea}
-                    onChange={event => setPlanArea(event.target.value as PlanArea)}
+                    onChange={event => {
+                      const nextArea = event.target.value as PlanArea;
+                      setPlanArea(nextArea);
+                      if (!isProjectPlanArea(nextArea)) setPlanProjectId("");
+                    }}
                     className="w-full rounded-xl border border-white/10 bg-[#080b12] px-3 py-2.5 text-xs text-slate-200 outline-none transition-colors focus:border-violet-400/60"
                   >
                     {PLAN_AREAS.map(area => (
@@ -725,42 +731,66 @@ export default function PlanPage() {
                     ))}
                   </select>
                 </label>
-                <label className="block">
-                  <span className="sr-only">Linked project (optional)</span>
-                  <select
-                    value={planProjectId}
-                    onChange={event => setPlanProjectId(event.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-[#080b12] px-3 py-2.5 text-xs text-slate-200 outline-none transition-colors focus:border-violet-400/60"
-                  >
-                    <option value="">No linked project</option>
-                    {projects.map(project => (
-                      <option key={project.id} value={project.id}>
-                        {project.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {isProjectPlanArea(planArea) ? (
+                  <label className="block">
+                    <span className="sr-only">Linked project (optional)</span>
+                    <select
+                      value={planProjectId}
+                      onChange={event => setPlanProjectId(event.target.value)}
+                      className="w-full rounded-xl border border-white/10 bg-[#080b12] px-3 py-2.5 text-xs text-slate-200 outline-none transition-colors focus:border-violet-400/60"
+                    >
+                      <option value="">No linked project</option>
+                      {projects.map(project => (
+                        <option key={project.id} value={project.id}>
+                          {project.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <label className="relative block">
+                    <span className="sr-only">
+                      {PLAN_AREA_META[planArea].linkLabel} (optional)
+                    </span>
+                    <Link2
+                      size={13}
+                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-600"
+                    />
+                    <input
+                      type="url"
+                      value={planResourceUrl}
+                      onChange={event => setPlanResourceUrl(event.target.value)}
+                      maxLength={500}
+                      placeholder={PLAN_AREA_META[planArea].linkPlaceholder}
+                      className="w-full rounded-xl border border-white/10 bg-[#080b12] py-2.5 pl-8 pr-3 text-xs text-slate-200 outline-none transition-colors placeholder:text-slate-600 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/10"
+                    />
+                  </label>
+                )}
               </div>
-              <label className="relative mt-2 block">
-                <span className="sr-only">{PLAN_AREA_META[planArea].linkLabel} (optional)</span>
-                <Link2
-                  size={13}
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-600"
-                />
-                <input
-                  type="url"
-                  value={planResourceUrl}
-                  onChange={event => setPlanResourceUrl(event.target.value)}
-                  maxLength={500}
-                  placeholder={PLAN_AREA_META[planArea].linkPlaceholder}
-                  className="w-full rounded-xl border border-white/10 bg-[#080b12] py-2.5 pl-8 pr-3 text-xs text-slate-200 outline-none transition-colors placeholder:text-slate-600 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/10"
-                />
-              </label>
+              {isProjectPlanArea(planArea) && (
+                <label className="relative mt-2 block">
+                  <span className="sr-only">{PLAN_AREA_META[planArea].linkLabel} (optional)</span>
+                  <Link2
+                    size={13}
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-600"
+                  />
+                  <input
+                    type="url"
+                    value={planResourceUrl}
+                    onChange={event => setPlanResourceUrl(event.target.value)}
+                    maxLength={500}
+                    placeholder={PLAN_AREA_META[planArea].linkPlaceholder}
+                    className="w-full rounded-xl border border-white/10 bg-[#080b12] py-2.5 pl-8 pr-3 text-xs text-slate-200 outline-none transition-colors placeholder:text-slate-600 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/10"
+                  />
+                </label>
+              )}
               <p className="mt-2 text-[11px] leading-5 text-slate-500">
                 {PLAN_AREA_META[planArea].hint}
-                {planProjectId && projects.some(project => project.id === planProjectId)
-                  ? ` · Linked to ${projects.find(project => project.id === planProjectId)?.name}.`
-                  : ""}
+                {isProjectPlanArea(planArea)
+                  ? planProjectId && projects.some(project => project.id === planProjectId)
+                    ? ` · Linked to ${projects.find(project => project.id === planProjectId)?.name}.`
+                    : ""
+                  : " · No project needed — use the link field to keep the reference handy."}
               </p>
               {planFormError && (
                 <p
@@ -1050,7 +1080,7 @@ export default function PlanPage() {
       {editingPlan && (
         <Modal
           title="Edit plan block"
-          description="Update the block title, area, linked project, or reference link."
+          description="Update the block title, area, and its project or reference link."
           onClose={() => !savingPlanEdit && setEditingPlan(null)}
         >
           <form onSubmit={savePlanEdit} className="space-y-4">
@@ -1061,6 +1091,7 @@ export default function PlanPage() {
                 onChange={event =>
                   setEditPlanForm(current => ({ ...current, title: event.target.value }))
                 }
+                placeholder={PLAN_AREA_META[editPlanForm.area].titlePlaceholder}
                 data-autofocus
                 required
                 maxLength={180}
@@ -1072,9 +1103,14 @@ export default function PlanPage() {
                 Area
                 <select
                   value={editPlanForm.area}
-                  onChange={event =>
-                    setEditPlanForm(current => ({ ...current, area: event.target.value as PlanArea }))
-                  }
+                  onChange={event => {
+                    const nextArea = event.target.value as PlanArea;
+                    setEditPlanForm(current => ({
+                      ...current,
+                      area: nextArea,
+                      projectId: isProjectPlanArea(nextArea) ? current.projectId : ""
+                    }));
+                  }}
                   className="mt-2 w-full rounded-xl border border-white/10 bg-[#080b12] px-3 py-2.5 text-sm text-slate-200 outline-none transition-colors focus:border-violet-400/60"
                 >
                   {PLAN_AREAS.map(area => (
@@ -1084,41 +1120,64 @@ export default function PlanPage() {
                   ))}
                 </select>
               </label>
-              <label className="block text-xs font-medium text-slate-400">
-                Linked project
-                <select
-                  value={editPlanForm.projectId}
-                  onChange={event =>
-                    setEditPlanForm(current => ({ ...current, projectId: event.target.value }))
-                  }
-                  className="mt-2 w-full rounded-xl border border-white/10 bg-[#080b12] px-3 py-2.5 text-sm text-slate-200 outline-none transition-colors focus:border-violet-400/60"
-                >
-                  <option value="">No linked project</option>
-                  {projects.map(project => (
-                    <option key={project.id} value={project.id}>
-                      {project.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {isProjectPlanArea(editPlanForm.area) ? (
+                <label className="block text-xs font-medium text-slate-400">
+                  Linked project
+                  <select
+                    value={editPlanForm.projectId}
+                    onChange={event =>
+                      setEditPlanForm(current => ({ ...current, projectId: event.target.value }))
+                    }
+                    className="mt-2 w-full rounded-xl border border-white/10 bg-[#080b12] px-3 py-2.5 text-sm text-slate-200 outline-none transition-colors focus:border-violet-400/60"
+                  >
+                    <option value="">No linked project</option>
+                    {projects.map(project => (
+                      <option key={project.id} value={project.id}>
+                        {project.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <label className="block text-xs font-medium text-slate-400">
+                  {PLAN_AREA_META[editPlanForm.area].linkLabel}{" "}
+                  <span className="font-normal text-slate-600">optional</span>
+                  <input
+                    type="url"
+                    value={editPlanForm.resourceUrl}
+                    onChange={event =>
+                      setEditPlanForm(current => ({ ...current, resourceUrl: event.target.value }))
+                    }
+                    maxLength={500}
+                    placeholder={PLAN_AREA_META[editPlanForm.area].linkPlaceholder}
+                    className="mt-2 w-full rounded-xl border border-white/10 bg-[#080b12] px-3.5 py-2.5 text-sm text-slate-100 outline-none transition-colors placeholder:text-slate-600 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/10"
+                  />
+                  <span className="mt-1.5 block text-[11px] font-normal leading-5 text-slate-500">
+                    {PLAN_AREA_META[editPlanForm.area].hint}. No project needed — add a link to open
+                    it from this block.
+                  </span>
+                </label>
+              )}
             </div>
-            <label className="block text-xs font-medium text-slate-400">
-              {PLAN_AREA_META[editPlanForm.area].linkLabel}{" "}
-              <span className="font-normal text-slate-600">optional</span>
-              <input
-                type="url"
-                value={editPlanForm.resourceUrl}
-                onChange={event =>
-                  setEditPlanForm(current => ({ ...current, resourceUrl: event.target.value }))
-                }
-                maxLength={500}
-                placeholder={PLAN_AREA_META[editPlanForm.area].linkPlaceholder}
-                className="mt-2 w-full rounded-xl border border-white/10 bg-[#080b12] px-3.5 py-2.5 text-sm text-slate-100 outline-none transition-colors placeholder:text-slate-600 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/10"
-              />
-              <span className="mt-1.5 block text-[11px] font-normal leading-5 text-slate-500">
-                {PLAN_AREA_META[editPlanForm.area].hint}. Add a link to open it from this block.
-              </span>
-            </label>
+            {isProjectPlanArea(editPlanForm.area) && (
+              <label className="block text-xs font-medium text-slate-400">
+                {PLAN_AREA_META[editPlanForm.area].linkLabel}{" "}
+                <span className="font-normal text-slate-600">optional</span>
+                <input
+                  type="url"
+                  value={editPlanForm.resourceUrl}
+                  onChange={event =>
+                    setEditPlanForm(current => ({ ...current, resourceUrl: event.target.value }))
+                  }
+                  maxLength={500}
+                  placeholder={PLAN_AREA_META[editPlanForm.area].linkPlaceholder}
+                  className="mt-2 w-full rounded-xl border border-white/10 bg-[#080b12] px-3.5 py-2.5 text-sm text-slate-100 outline-none transition-colors placeholder:text-slate-600 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/10"
+                />
+                <span className="mt-1.5 block text-[11px] font-normal leading-5 text-slate-500">
+                  {PLAN_AREA_META[editPlanForm.area].hint}. Add a link to open it from this block.
+                </span>
+              </label>
+            )}
             {editPlanError && (
               <p
                 role="alert"
